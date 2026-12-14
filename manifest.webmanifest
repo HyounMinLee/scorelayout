@@ -1,0 +1,17 @@
+{
+  "name": "악보 배치",
+  "short_name": "악보 배치",
+  "description": "A3 악보 콘티 편집기 — 악보 이미지 자동 배치·분할, 콘티 글상자, PDF/HWPX 출력",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#16181F",
+  "theme_color": "#16181F",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
