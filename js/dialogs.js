@@ -395,6 +395,62 @@ const Dialogs = {
     });
   },
 
+  /* ===== 사진 보관함에서 가져오기: 이름 붙이기 ===== */
+  photoImport(files) {
+    files = files.filter(f => f.type.startsWith('image/') || IMAGE_EXT.test(f.name || ''));
+    if (!files.length) { this.alert('사진', '이미지 파일이 없습니다.'); return; }
+    const q = $('#q').value.trim();
+    const camName = /^(img|image|photo|dsc|dcim|pxl|screenshot|스크린샷|사진)[\s_\-]*[\d_\-\s]*$/i;
+    const urls = [];
+    const rows = files.map((f, i) => {
+      const base = baseName(f.name || '');
+      let title = base && !camName.test(base) ? base : '';
+      if (!title && q) title = files.length > 1 ? `${q} ${i + 1}` : q;
+      const url = URL.createObjectURL(f);
+      urls.push(url);
+      const inp = el('input', { class: 'text-input', value: title, placeholder: `곡 이름 (비우면 '사진 악보 ${i + 1}')`, enterkeyhint: 'next', style: { height: '38px', fontSize: '16px', width: '100%' } });
+      return { f, inp, i, node: el('div', { class: 'list-row' },
+        el('img', { src: url, alt: '', style: { width: '56px', height: '72px', objectFit: 'contain', background: '#fff', borderRadius: '4px', flex: 'none' } }),
+        el('div', { class: 'grow', style: { display: 'flex', flexDirection: 'column', gap: '4px', whiteSpace: 'normal' } },
+          inp, el('span', { class: 'muted', style: { fontSize: '11px' } }, `${base || '사진'} · ${(f.size / 1048576).toFixed(1)} MB`))) };
+    });
+    rows.forEach((r, i) => r.inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); (rows[i + 1]?.inp || r.inp).focus(); }
+    }));
+    let opts = { place: true, enhance: false };
+    try { opts = Object.assign(opts, JSON.parse(localStorage.getItem('sl.photoOpts') || '{}')); } catch { /* 기본값 */ }
+    const sw = (key, label) => {
+      const c = el('input', { type: 'checkbox' });
+      c.checked = !!opts[key];
+      c.onchange = () => { opts[key] = c.checked; };
+      return el('label', { class: 'switch' }, c, el('span', { class: 'track' }), label);
+    };
+    const collect = () => {
+      const stamp = new Date().toTimeString().slice(0, 5).replace(':', '');
+      return rows.map(r => ({ file: r.f, title: r.inp.value.trim() || `사진 악보 ${stamp}-${r.i + 1}` }));
+    };
+    const run = place => {
+      localStorage.setItem('sl.photoOpts', JSON.stringify(opts));
+      const entries = collect();
+      setTimeout(() => App.importPhotos(entries, { place, enhance: opts.enhance }), 0);
+    };
+    this.open({
+      title: `사진 ${files.length}장 가져오기`, size: 'mid',
+      content: el('div', { class: 'form' },
+        el('div', { class: 'hint' }, '사진 파일 이름(IMG_1234 등)으로는 나중에 찾기 어렵습니다. 곡 이름을 넣어 두면 보관함 검색으로 다시 쓸 수 있습니다.'),
+        el('div', { class: 'list-box', style: { maxHeight: '50vh' } }, rows.map(r => r.node)),
+        sw('enhance', "종이 악보 사진이면 '자동' 품질 개선 적용(배치할 때)"),
+      ),
+      buttons: [
+        { label: '취소' },
+        { label: '보관함에만 저장', icon: 'folder', action: () => run(false) },
+        { label: '추가하고 배치', icon: 'plus', kind: 'accent', action: () => run(true) },
+      ],
+      onClose: () => setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 5000),
+    });
+    setTimeout(() => rows.find(r => !r.inp.value)?.inp.focus(), 50);
+  },
+
   /* ===== 문서 ===== */
   async documents() {
     const box = el('div', { class: 'list-box', style: { maxHeight: '55vh' } });
@@ -490,9 +546,22 @@ const Dialogs = {
           sws.append(custom);
         };
         drawSw();
+        const dsw = el('div', { class: 'swatches' });
+        const dcolors = ['#F5B841', '#FF9F5A', '#7CD4A8', '#7FB0FF', '#B79BFF', '#FF8FB1'];
+        const drawDsw = () => {
+          dsw.innerHTML = '';
+          const curD = normalizeHex(s.accentDarkHex || '#F5B841');
+          for (const c of dcolors) dsw.append(el('button', { class: 'swatch' + (curD === c ? ' on' : ''), style: { background: c }, type: 'button', title: c, onclick: () => { s.accentDarkHex = c; drawDsw(); } }));
+          const custom = el('input', { type: 'color', value: curD.toLowerCase(), title: '직접 고르기' });
+          custom.oninput = () => { s.accentDarkHex = custom.value.toUpperCase(); };
+          dsw.append(custom);
+        };
+        drawDsw();
         return [
           row('테마', pills([['system', '시스템'], ['light', '라이트'], ['dark', '다크']], () => s.theme, v => { s.theme = v; })),
-          row('강조색', sws),
+          row('라이트 강조색', sws),
+          row('다크 강조색', dsw),
+          el('div', { class: 'hint' }, '다크 모드는 어두운 바탕에서 잘 보이도록 강조색을 따로 씁니다. 밝은 색을 고르면 선택 항목의 글자는 자동으로 어둡게 바뀝니다.'),
         ];
       },
       search: () => {

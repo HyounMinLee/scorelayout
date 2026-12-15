@@ -29,6 +29,7 @@ const ICONS = {
   restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
   share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  photos: '<rect x="6" y="6" width="15" height="15" rx="2"/><path d="M3 16V5a2 2 0 0 1 2-2h11"/><circle cx="11" cy="11" r="1.6"/><path d="m21 17-4-4-7 8"/>',
 };
 const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 function setBtn(e, ic, text) { e.innerHTML = icon(ic) + (text ? `<span>${text}</span>` : ''); }
@@ -70,13 +71,13 @@ const UI = {
     const t = App.settings.theme;
     const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    const acc = normalizeHex(App.settings.accentHex);
+    const acc = normalizeHex(dark ? (App.settings.accentDarkHex || '#F5B841') : App.settings.accentHex);
     const { r, g, b } = hexToRgb(acc);
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
     document.documentElement.style.setProperty('--accent', acc);
-    document.documentElement.style.setProperty('--on-accent', lum > 0.6 ? '#10142A' : '#FFFFFF');
+    document.documentElement.style.setProperty('--on-accent', lum > 0.55 ? '#1E2128' : '#FFFFFF');
     const meta = $('meta[name=theme-color]');
-    if (meta) meta.content = dark ? '#16181F' : '#EDEFF3';
+    if (meta) meta.content = dark ? '#2A2E35' : '#EDEFF3';
     const tb = $('#btnTheme');
     if (tb) tb.innerHTML = icon(dark ? 'sun' : 'moon');
   },
@@ -143,6 +144,12 @@ const UI = {
     $('#docName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
     $('#btnUndo').onclick = () => App.undo();
     $('#btnRedo').onclick = () => App.redo();
+    $('#lblPhotos .ic').innerHTML = icon('photos');
+    $('#photoInput').addEventListener('change', e => {
+      const files = [...e.target.files];
+      e.target.value = '';
+      if (files.length) Dialogs.photoImport(files);
+    });
     $('#fileInput').addEventListener('change', e => {
       const files = [...e.target.files];
       e.target.value = '';

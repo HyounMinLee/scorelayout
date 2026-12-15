@@ -128,6 +128,32 @@ const App = {
     if (errors.length) UI.alert('일부 이미지를 가져오지 못했습니다', errors.join('\n'));
   },
 
+  /** 사진 보관함에서 고른 이미지: entries = [{file, title}] */
+  async importPhotos(entries, { place, enhance }) {
+    const libs = [];
+    const errors = [];
+    UI.progress(true, '사진을 가져오는 중…', 0);
+    try {
+      for (let i = 0; i < entries.length; i++) {
+        const { file, title } = entries[i];
+        try { libs.push(await Library.importBlob(file, title)); } catch (e) { errors.push(`${title}: ${e.message}`); }
+        UI.progress(true, null, (i + 1) / entries.length);
+      }
+    } finally { UI.progress(false); }
+    if (libs.length && place) {
+      const before = new Set(this.project.items.map(i => i.id));
+      this.addImages(libs, null, false);
+      if (enhance) {
+        for (const it of this.project.items) if (!before.has(it.id) && it.kind === 'image') it.enhance = deepCopy(ENHANCE_PRESETS.auto);
+        this.relayout();
+      }
+    } else if (libs.length) {
+      this.setStatus(`사진 ${libs.length}장을 보관함에 저장했습니다. 검색해서 추가할 수 있습니다.`);
+    }
+    this.refreshLibraryList();
+    if (errors.length) UI.alert('일부 사진을 가져오지 못했습니다', errors.join('\n'));
+  },
+
   addImages(libs, drop, force) {
     if (!libs.length) return;
     this.pushUndo();

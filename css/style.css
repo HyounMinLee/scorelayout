@@ -8,20 +8,23 @@
   --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", "Segoe UI", sans-serif;
 }
 html[data-theme="dark"] {
-  --bg: #16181F;
-  --card: #1A1D25;
-  --card-border: #242833;
-  --control: #1E2129;
-  --control-border: #2C303C;
-  --control-hover: #242834;
-  --workspace: #13151B;
-  --text: #DCDFE6;
-  --muted: #838999;
-  --page-label: #9AA0AE;
-  --guide: rgba(108, 140, 255, .22);
-  --shadow: 0 6px 24px rgba(0, 0, 0, .45);
-  --danger: #FF6B7A;
-  --ok: #4CC38A;
+  /* 소프트 다크: 짙은 회색 면 + 부드러운 그림자 + 노란 강조 */
+  --bg: #2A2E35;
+  --card: #32363E;
+  --card-border: rgba(255, 255, 255, .05);
+  --control: #3B4049;
+  --control-border: rgba(255, 255, 255, .07);
+  --control-hover: #444A54;
+  --workspace: #24272D;
+  --text: #F2F3F5;
+  --muted: #A9AFB9;
+  --page-label: #C8CDD5;
+  --guide: rgba(245, 184, 65, .28);
+  --shadow: 0 10px 28px rgba(0, 0, 0, .38);
+  --danger: #FF8A8A;
+  --ok: #6BD49F;
+  --radius: 16px;
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, var(--card));
   color-scheme: dark;
 }
 html[data-theme="light"] {
@@ -296,3 +299,57 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
   .crop-wrap, .enh-wrap { flex-direction: column; }
   .crop-side, .enh-side { width: auto; max-height: 40%; }
 }
+
+/* ===== 다크 모드 세부 스타일 (소프트 다크) ===== */
+html[data-theme="dark"] .card { border-color: transparent; box-shadow: 0 8px 22px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .035); }
+html[data-theme="dark"] .btn { border-radius: 12px; border-color: transparent; background: var(--control); }
+html[data-theme="dark"] .btn:hover { background: var(--control-hover); }
+html[data-theme="dark"] .btn.accent { background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent); }
+html[data-theme="dark"] .btn.accent:hover { background: var(--accent-hover); }
+html[data-theme="dark"] .btn.danger { color: var(--danger); }
+html[data-theme="dark"] .icon-btn { background: var(--control); border-radius: 11px; color: var(--text); }
+html[data-theme="dark"] .icon-btn:hover { background: var(--control-hover); }
+html[data-theme="dark"] .icon-btn.on { background: var(--control); color: var(--accent); }
+html[data-theme="dark"] .icon-btn:disabled { background: transparent; }
+html[data-theme="dark"] .doc-name,
+html[data-theme="dark"] .search-row input,
+html[data-theme="dark"] .num,
+html[data-theme="dark"] select,
+html[data-theme="dark"] .text-input,
+html[data-theme="dark"] textarea { border-radius: 12px; border-color: transparent; background: var(--control); }
+html[data-theme="dark"] .pills { border-radius: 14px; border-color: transparent; background: var(--control); padding: 3px; }
+html[data-theme="dark"] .pill { border-radius: 11px; color: var(--muted); }
+html[data-theme="dark"] .pill:hover { color: var(--text); }
+html[data-theme="dark"] .pill.on { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+html[data-theme="dark"] .results,
+html[data-theme="dark"] .order-list,
+html[data-theme="dark"] .list-box { background: transparent; border-color: transparent; }
+html[data-theme="dark"] .result,
+html[data-theme="dark"] .order-row,
+html[data-theme="dark"] .list-row { border-bottom: 0; border-radius: 12px; margin-bottom: 4px; background: var(--control); }
+html[data-theme="dark"] .result:hover,
+html[data-theme="dark"] .order-row:hover { background: var(--control-hover); }
+html[data-theme="dark"] .result.sel,
+html[data-theme="dark"] .order-row.sel,
+html[data-theme="dark"] .list-row.cur { background: var(--accent); color: var(--on-accent); }
+html[data-theme="dark"] .result.sel .s,
+html[data-theme="dark"] .order-row.sel .no,
+html[data-theme="dark"] .list-row.cur .muted { color: color-mix(in srgb, var(--on-accent) 70%, transparent); }
+html[data-theme="dark"] .result.sel .badge { background: rgba(0, 0, 0, .12); border-color: transparent; color: var(--on-accent); }
+html[data-theme="dark"] .result.sel .icon-btn { background: rgba(0, 0, 0, .12); color: var(--on-accent); }
+html[data-theme="dark"] .result .thumb { border: 0; border-radius: 8px; }
+html[data-theme="dark"] .badge { border-color: transparent; background: rgba(255, 255, 255, .06); }
+html[data-theme="dark"] .info-box { background: var(--control); border-color: transparent; border-radius: 12px; }
+html[data-theme="dark"] .canvas-tools { border-bottom-color: rgba(255, 255, 255, .05); }
+html[data-theme="dark"] .sep { background: rgba(255, 255, 255, .08); }
+html[data-theme="dark"] .scroll { background: var(--workspace); }
+html[data-theme="dark"] .page { border-radius: 4px; box-shadow: 0 12px 34px rgba(0, 0, 0, .45); }
+html[data-theme="dark"] .handle { border-color: #2A2E35; }
+html[data-theme="dark"] .switch .track { background: #4A505B; }
+html[data-theme="dark"] .switch input:checked + .track { background: var(--accent); }
+html[data-theme="dark"] .switch input:checked + .track::after { background: #1E2128; }
+html[data-theme="dark"] .modal { border-color: transparent; border-radius: 20px; }
+html[data-theme="dark"] .modal-head, html[data-theme="dark"] .modal-foot, html[data-theme="dark"] .tabs { border-color: rgba(255, 255, 255, .06); }
+html[data-theme="dark"] .ctx-menu { border-color: transparent; border-radius: 14px; }
+html[data-theme="dark"] .crop-stage, html[data-theme="dark"] .enh-prev > div { background: var(--workspace); border-radius: 14px; }
+html[data-theme="dark"] .section-title { font-size: 13px; }
