@@ -1,95 +1,124 @@
 <!DOCTYPE html>
-<html lang="ko" data-theme="dark">
+<html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>악보 배치</title>
 <meta name="description" content="A3 악보 콘티 편집기 — 악보 이미지 자동 배치·분할, 콘티 글상자, PDF/HWPX 출력">
-<meta name="theme-color" content="#2A2E35">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="악보 배치">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
+<script>
+  (function () {
+    var t = 'system';
+    try { t = (JSON.parse(localStorage.getItem('sl.settings') || '{}').theme) || 'system'; } catch (e) { }
+    var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
 </head>
 <body>
 <div id="app">
-  <header class="hdr card">
-    <img src="icons/logo.png" class="logo" alt="">
-    <div class="hdr-text">
-      <div class="title">악보 배치</div>
-      <div class="subtitle">A3 악보 콘티 편집기</div>
+  <header class="hdr" id="hdr">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="9" width="15" height="19" rx="4.5" class="lg-a" transform="rotate(-14 9 18)"/><rect x="15" y="9" width="15" height="19" rx="4.5" class="lg-b" transform="rotate(14 23 18)"/><rect x="8" y="4" width="16" height="21" rx="4.5" class="lg-m"/><path d="M12 10h8M12 13h8M12 16h8" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/><path d="M18.5 13.5v6.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="16.6" cy="20" rx="2.3" ry="1.7" fill="#fff"/></svg>
+      <h1>악보 배치</h1>
     </div>
+    <div class="doc">
+      <button class="ib" id="btnDocs" title="문서 목록"></button>
+      <input id="docName" class="in doc-name" maxlength="80" spellcheck="false" title="문서 이름" aria-label="문서 이름">
+    </div>
+    <button class="ib" id="btnUndo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소"></button>
+    <button class="ib" id="btnRedo" title="다시 실행 (Ctrl+Shift+Z)" aria-label="다시 실행"></button>
     <div class="spacer"></div>
-    <button class="icon-btn" id="btnTogLeft" title="검색 패널 보이기/숨기기"></button>
-    <button class="icon-btn" id="btnTogRight" title="속성 패널 보이기/숨기기"></button>
-    <button class="icon-btn" id="btnTheme" title="테마 전환"></button>
-    <button class="icon-btn" id="btnSettings" title="설정"></button>
+    <button class="ib" id="btnTogLeft" title="검색 패널" aria-label="검색 패널" aria-pressed="false"></button>
+    <button class="ib" id="btnTogRight" title="속성 패널" aria-label="속성 패널" aria-pressed="false"></button>
+    <button class="ib" id="btnTheme" title="밝게/어둡게" aria-label="테마 전환"></button>
+    <button class="ib" id="btnSettings" title="설정" aria-label="설정"></button>
+    <button class="btn" id="btnHwpx" title="한글 문서로 내보내기"></button>
+    <button class="btn accent" id="btnPdf" title="PDF로 내보내기"></button>
   </header>
 
-  <div class="toolbar card">
-    <button class="btn outline" id="btnDocs" title="문서 목록"></button>
-    <input id="docName" class="doc-name" maxlength="80" spellcheck="false" title="문서 이름">
-    <button class="icon-btn" id="btnUndo" title="실행 취소 (Ctrl+Z)"></button>
-    <button class="icon-btn" id="btnRedo" title="다시 실행 (Ctrl+Shift+Z)"></button>
-    <span class="sep"></span>
-    <label class="btn outline" id="lblAdd" title="이미지 파일 추가">
+  <div class="toolbar" id="toolbar">
+    <label class="btn" id="lblAdd" title="이미지 파일 추가">
       <span class="ic" data-ic="image"></span><span>이미지 추가</span>
       <input type="file" id="fileInput" accept="image/*" multiple hidden>
     </label>
-    <label class="btn outline" id="lblPhotos" title="사진 보관함에서 골라 이름을 붙여 추가">
+    <label class="btn" id="lblPhotos" title="사진 보관함에서 골라 이름을 붙여 추가">
       <span class="ic" data-ic="photos"></span><span>사진</span>
       <input type="file" id="photoInput" accept="image/*" multiple hidden>
     </label>
-    <button class="btn outline" id="btnText" title="콘티 글상자 추가"></button>
+    <button class="btn" id="btnText" title="콘티 글상자 추가"></button>
     <span class="sep"></span>
     <span class="lbl">용지</span>
     <div class="pills" id="orientPills"></div>
     <span class="lbl">단</span>
     <div class="pills" id="colPills"></div>
+    <span class="sep"></span>
+    <label class="field">여백<input class="in num" id="nMargin" type="number" step="0.5" min="0" max="60" inputmode="decimal"><span>mm</span></label>
+    <label class="field">단 간격<input class="in num" id="nColGap" type="number" step="0.5" min="0" max="40" inputmode="decimal"><span>mm</span></label>
+    <label class="field">항목 간격<input class="in num" id="nGap" type="number" step="0.5" min="0" max="40" inputmode="decimal"><span>mm</span></label>
+    <label class="switch" title="남은 공간에 맞춰 오선 사이 빈 줄에서 자동으로 나눔"><input type="checkbox" id="chkAutoSplit"><span class="track"></span>자동 분할</label>
     <div class="spacer"></div>
-    <button class="btn outline" id="btnHwpx" title="한글 문서로 내보내기"></button>
-    <button class="btn accent" id="btnPdf" title="PDF로 내보내기"></button>
+    <button class="btn sm" id="btnUnpinAll" title="고정된 이미지를 모두 자동 배치로"></button>
   </div>
 
   <main class="main" id="main">
-    <aside class="panel card" id="leftPanel">
+    <aside class="panel" id="leftPanel">
       <div class="section-title">이미지 검색</div>
       <div class="search-row">
-        <input id="q" type="search" placeholder="파일 이름으로 검색 (빈칸: 보관함 전체)" autocomplete="off" enterkeyhint="search">
-        <button class="btn accent" id="btnSearch"></button>
+        <input id="q" class="in" type="search" placeholder="파일 이름으로 검색 (빈칸: 보관함 전체)" autocomplete="off" enterkeyhint="search">
+        <button class="btn accent" id="btnSearch" aria-label="검색"></button>
       </div>
       <div class="pills small" id="srcPills"></div>
-      <button class="btn outline wide" id="btnGoogle" title="새 탭에서 구글 이미지 검색"></button>
+      <button class="btn wide" id="btnGoogle" title="새 탭에서 구글 이미지 검색"></button>
       <div class="results" id="results"></div>
       <div class="search-foot">
         <span id="selCount" class="muted"></span>
         <div class="spacer"></div>
-        <button class="btn outline" id="btnAddSel"></button>
+        <button class="btn" id="btnAddSel"></button>
       </div>
       <div class="hint" id="searchHint"></div>
     </aside>
 
-    <section class="center card" id="center">
-      <div class="canvas-tools">
-        <label class="field">여백<input class="num" id="nMargin" type="number" step="0.5" min="0" max="60"><span>mm</span></label>
-        <label class="field">단 간격<input class="num" id="nColGap" type="number" step="0.5" min="0" max="40"><span>mm</span></label>
-        <label class="field">항목 간격<input class="num" id="nGap" type="number" step="0.5" min="0" max="40"><span>mm</span></label>
-        <label class="switch" title="남은 공간에 맞춰 오선 사이 빈 줄에서 자동으로 나눔"><input type="checkbox" id="chkAutoSplit"><span class="track"></span>자동 분할</label>
-        <span class="sep"></span>
-        <button class="btn outline sm" id="btnAddPage" title="빈 페이지 추가"></button>
-        <button class="btn outline sm" id="btnDelPage" title="마지막 빈 페이지 지우기"></button>
-        <button class="btn outline sm" id="btnUnpinAll" title="고정된 이미지를 모두 자동 배치로"></button>
-        <div class="spacer"></div>
-        <div class="pills small" id="zoomPills"></div>
-      </div>
+    <section class="center" id="center">
       <div class="scroll" id="scroll"><div id="pages"></div></div>
+      <div id="empty" hidden><div id="drop">
+        <div>
+          <h2>찾고, 놓고,<br>A3로 끝.</h2>
+          <p>악보 이미지를 검색하거나 끌어다 놓으면 A3 용지에 알맞게 나눠 배치합니다. 이미지는 이 브라우저 안에서만 다루고 밖으로 보내지 않습니다.</p>
+          <div class="hero-btns"><button class="btn accent big" id="btnHeroAdd">이미지 고르기</button><button class="btn big" id="btnHeroPhotos">사진 보관함</button></div>
+          <small>끌어다 놓거나 복사한 이미지를 붙여 넣어도 됩니다 · png, jpg, heic</small>
+        </div>
+        <svg id="art" viewBox="0 0 560 470" aria-hidden="true">
+          <g class="s a"><g transform="rotate(-13 160 270)"><rect x="40" y="100" width="236" height="310" rx="26" class="art-n1"/><rect x="64" y="148" width="188" height="238" rx="10" fill="#fff"/><path d="M80 172H236M80 181H236M80 190H236M80 199H236M80 208H236M80 232H236M80 241H236M80 250H236M80 259H236M80 268H236M80 292H236M80 301H236M80 310H236M80 319H236M80 328H236" stroke="#C9C9C4" stroke-width="2"/><text x="66" y="136" font-size="24" font-weight="800" fill="#fff" font-family="system-ui">1</text></g></g>
+          <g class="s c"><g transform="rotate(13 400 270)"><rect x="284" y="100" width="236" height="310" rx="26" class="art-n2"/><rect x="308" y="148" width="188" height="238" rx="10" fill="#fff"/><path d="M324 172H480M324 181H480M324 190H480M324 199H480M324 208H480M324 232H480M324 241H480M324 250H480M324 259H480M324 268H480M324 292H480M324 301H480M324 310H480M324 319H480M324 328H480" stroke="#C9C9C4" stroke-width="2"/><text x="478" y="136" font-size="24" font-weight="800" fill="#fff" font-family="system-ui">3</text></g></g>
+          <g class="s m"><path d="M150 96a28 28 0 0 1 28-28H390a28 28 0 0 1 28 28V404H150z" fill="#000" opacity=".14" transform="translate(0 10)"/><rect x="144" y="44" width="272" height="372" rx="30" class="art-m"/><text x="172" y="86" font-size="26" font-weight="800" fill="#fff" font-family="system-ui">2</text><rect x="168" y="102" width="224" height="282" rx="12" fill="#fff"/><path d="M186 130H374M186 139H374M186 148H374M186 157H374M186 166H374M186 200H374M186 209H374M186 218H374M186 227H374M186 236H374M186 270H374M186 279H374M186 288H374M186 297H374M186 306H374" class="art-staff" stroke-width="2.4"/><g class="art-note"><ellipse cx="222" cy="157" rx="9" ry="7"/><ellipse cx="262" cy="148" rx="9" ry="7"/><ellipse cx="302" cy="139" rx="9" ry="7"/><ellipse cx="342" cy="152" rx="9" ry="7"/><ellipse cx="232" cy="218" rx="9" ry="7"/><ellipse cx="282" cy="227" rx="9" ry="7"/><ellipse cx="332" cy="209" rx="9" ry="7"/></g><path d="M230 157V122M270 148V113M310 139V104M350 152V117M240 218V183M290 227V192M340 209V174" class="art-stem" stroke-width="3" stroke-linecap="round"/><path d="M186 316H310M186 338H340M186 360H280" stroke="#E4E4E1" stroke-width="9" stroke-linecap="round"/></g>
+          <g transform="translate(352 330)"><circle cx="66" cy="66" r="66" fill="var(--ink)" stroke="var(--bg)" stroke-width="9"/><path d="M66 30v34M52 52l14 14l14-14" fill="none" stroke="var(--on)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><text x="66" y="99" text-anchor="middle" font-size="24" font-weight="800" fill="var(--on)" font-family="system-ui">PDF</text></g>
+        </svg>
+      </div></div>
+      <div id="foot">
+        <div id="bar" role="toolbar" aria-label="보기 도구">
+          <button class="ib" id="zOut" title="축소" aria-label="축소"></button>
+          <button class="ib" id="zoom" title="확대 비율 고르기" aria-haspopup="true" aria-expanded="false">100%</button>
+          <button class="ib" id="zIn" title="확대" aria-label="확대"></button>
+          <span class="sep"></span>
+          <button class="ib" id="btnAddPage" title="빈 페이지 추가"></button>
+          <button class="ib" id="btnDelPage" title="마지막 빈 페이지 지우기"></button>
+          <div id="zMenu" hidden><button id="fitW" type="button">너비에 맞춤</button><button id="fitP" type="button">한 쪽 전체</button><button data-z=".5" type="button">50%</button><button data-z=".75" type="button">75%</button><button data-z="1" type="button">100%</button><button data-z="1.5" type="button">150%</button><button data-z="2" type="button">200%</button></div>
+        </div>
+      </div>
     </section>
 
-    <aside class="panel card" id="rightPanel">
+    <aside class="panel" id="rightPanel">
       <div class="section-title">배치 순서 <span class="muted" id="orderCount"></span></div>
       <div class="order-list" id="orderList"></div>
       <div class="section-title">속성</div>

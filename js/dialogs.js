@@ -7,7 +7,7 @@ const Dialogs = {
   open({ title, content, buttons = [{ label: '닫기' }], size = '', danger = false, onClose, closeOnBackdrop = false }) {
     const back = el('div', { class: 'modal-back' });
     const m = el('div', { class: `modal ${size}`, role: 'dialog', 'aria-modal': 'true' });
-    const closeBtn = el('button', { class: 'icon-btn', type: 'button', title: '닫기', html: icon('close') });
+    const closeBtn = el('button', { class: 'ib', type: 'button', title: '닫기', html: icon('close') });
     const head = el('div', { class: 'modal-head' }, el('span', { class: 'dot' + (danger ? ' danger' : '') }), el('div', { class: 'mt' }, title), el('div', { class: 'spacer' }), closeBtn);
     const body = el('div', { class: 'modal-body' });
     if (typeof content === 'string') body.append(el('p', null, content)); else if (content) body.append(content);
@@ -537,7 +537,7 @@ const Dialogs = {
     const views = {
       view: () => {
         const sws = el('div', { class: 'swatches' });
-        const colors = ['#6C8CFF', '#9B7CFF', '#3FB8AF', '#4CC38A', '#F0A44B', '#FF6B7A', '#8A93A6'];
+        const colors = ['#2B62F0', '#0B8F4F', '#F0522B', '#7A4CE0', '#D6336C', '#111111'];
         const drawSw = () => {
           sws.innerHTML = '';
           for (const c of colors) sws.append(el('button', { class: 'swatch' + (normalizeHex(s.accentHex) === c ? ' on' : ''), style: { background: c }, type: 'button', title: c, onclick: () => { s.accentHex = c; drawSw(); } }));
@@ -546,22 +546,10 @@ const Dialogs = {
           sws.append(custom);
         };
         drawSw();
-        const dsw = el('div', { class: 'swatches' });
-        const dcolors = ['#F5B841', '#FF9F5A', '#7CD4A8', '#7FB0FF', '#B79BFF', '#FF8FB1'];
-        const drawDsw = () => {
-          dsw.innerHTML = '';
-          const curD = normalizeHex(s.accentDarkHex || '#F5B841');
-          for (const c of dcolors) dsw.append(el('button', { class: 'swatch' + (curD === c ? ' on' : ''), style: { background: c }, type: 'button', title: c, onclick: () => { s.accentDarkHex = c; drawDsw(); } }));
-          const custom = el('input', { type: 'color', value: curD.toLowerCase(), title: '직접 고르기' });
-          custom.oninput = () => { s.accentDarkHex = custom.value.toUpperCase(); };
-          dsw.append(custom);
-        };
-        drawDsw();
         return [
           row('테마', pills([['system', '시스템'], ['light', '라이트'], ['dark', '다크']], () => s.theme, v => { s.theme = v; })),
-          row('라이트 강조색', sws),
-          row('다크 강조색', dsw),
-          el('div', { class: 'hint' }, '다크 모드는 어두운 바탕에서 잘 보이도록 강조색을 따로 씁니다. 밝은 색을 고르면 선택 항목의 글자는 자동으로 어둡게 바뀝니다.'),
+          row('강조색', sws),
+          el('div', { class: 'hint' }, '선택한 단추·스위치·선택 표시에 쓰입니다. 어두운 화면에서는 글자로 쓰일 때 자동으로 밝게 보정됩니다.'),
         ];
       },
       search: () => {

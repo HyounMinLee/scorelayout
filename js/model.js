@@ -15,7 +15,7 @@ function defaultProjectSettings() {
 
 function defaultAppSettings() {
   return {
-    theme: 'system', accentHex: '#6C8CFF', accentDarkHex: '#F5B841',
+    theme: 'system', accentHex: '#2B62F0', designVersion: 2,
     kakaoRestKey: '', corsProxy: '',
     defaultFont: '맑은 고딕', defaultFontSize: 16, defaultLineSpacing: 1.3, defaultBold: false,
     defaultShowBorder: true, defaultWhiteBackground: true,

@@ -20,6 +20,13 @@ const App = {
       const raw = localStorage.getItem('sl.settings');
       if (raw) this.settings = Object.assign(defaultAppSettings(), JSON.parse(raw));
       this.settings.defaultProject = Object.assign(defaultProjectSettings(), this.settings.defaultProject || {});
+      // 디자인 변경(v2): 예전 기본 강조색이면 새 기본값으로
+      if ((this.settings.designVersion || 1) < 2) {
+        if (!this.settings.accentHex || normalizeHex(this.settings.accentHex) === '#6C8CFF') this.settings.accentHex = '#2B62F0';
+        delete this.settings.accentDarkHex;
+        this.settings.designVersion = 2;
+        localStorage.setItem('sl.settings', JSON.stringify(this.settings));
+      }
     } catch { /* 기본값 */ }
     await DB.open();
     await Library.load();

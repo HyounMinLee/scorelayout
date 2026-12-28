@@ -70,14 +70,17 @@ const UI = {
   applyTheme() {
     const t = App.settings.theme;
     const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    const acc = normalizeHex(dark ? (App.settings.accentDarkHex || '#F5B841') : App.settings.accentHex);
-    const { r, g, b } = hexToRgb(acc);
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    document.documentElement.style.setProperty('--accent', acc);
-    document.documentElement.style.setProperty('--on-accent', lum > 0.55 ? '#1E2128' : '#FFFFFF');
-    const meta = $('meta[name=theme-color]');
-    if (meta) meta.content = dark ? '#2A2E35' : '#EDEFF3';
+    const root = document.documentElement;
+    root.dataset.theme = dark ? 'dark' : 'light';
+    const acc = normalizeHex(App.settings.accentHex || '#2B62F0');
+    const c = hexToRgb(acc);
+    const lum = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255;
+    // 글자로 쓰는 강조색: 밝은 화면은 조금 진하게, 어두운 화면은 흰색을 섞어 밝게
+    const mixTo = (t2, f) => '#' + [c.r, c.g, c.b].map(v => Math.round(v + (t2 - v) * f).toString(16).padStart(2, '0')).join('');
+    root.style.setProperty('--accent', acc);
+    root.style.setProperty('--accent-text', dark ? mixTo(255, 0.45) : (lum > 0.55 ? mixTo(0, 0.45) : mixTo(0, 0.1)));
+    root.style.setProperty('--on-accent', lum > 0.6 ? '#111111' : '#FFFFFF');
+    for (const meta of $$('meta[name=theme-color]')) meta.content = dark ? '#141414' : '#FFFFFF';
     const tb = $('#btnTheme');
     if (tb) tb.innerHTML = icon(dark ? 'sun' : 'moon');
   },
@@ -118,7 +121,7 @@ const UI = {
     $('#btnSettings').innerHTML = icon('gear');
     $('#btnUndo').innerHTML = icon('undo');
     $('#btnRedo').innerHTML = icon('redo');
-    setBtn($('#btnDocs'), 'doc', '문서');
+    $('#btnDocs').innerHTML = icon('doc');
     $('#lblAdd .ic').innerHTML = icon('image');
     setBtn($('#btnText'), 'text', '글상자');
     setBtn($('#btnHwpx'), 'download', 'HWPX');
@@ -126,8 +129,10 @@ const UI = {
     setBtn($('#btnSearch'), 'search', '');
     setBtn($('#btnGoogle'), 'ext', '구글 이미지에서 찾기');
     setBtn($('#btnAddSel'), 'plus', '선택 추가');
-    setBtn($('#btnAddPage'), 'plus', '페이지');
-    setBtn($('#btnDelPage'), 'minus', '페이지');
+    $('#btnAddPage').innerHTML = icon('plus') + '<span class="lbl-t">페이지</span>';
+    $('#btnDelPage').innerHTML = icon('minus') + '<span class="lbl-t">페이지</span>';
+    $('#zOut').innerHTML = icon('minus');
+    $('#zIn').innerHTML = icon('plus');
     setBtn($('#btnUnpinAll'), 'refresh', '모두 자동 배치');
 
     $('#btnTogLeft').onclick = () => this.togglePanel('left');
@@ -180,9 +185,21 @@ const UI = {
     $('#btnAddPage').onclick = () => App.addPage();
     $('#btnDelPage').onclick = () => App.removeLastPage();
     $('#btnUnpinAll').onclick = () => App.unpinAll();
-    const zp = $('#zoomPills');
-    for (const z of [0.5, 0.75, 1, 1.5, 2]) zp.append(el('button', { class: 'pill', 'data-z': String(z), onclick: () => this.setZoom(z) }, `${Math.round(z * 100)}%`));
-    zp.append(el('button', { class: 'pill', 'data-z': 'fit', onclick: () => this.fitZoom() }, '맞춤'));
+    $('#zOut').onclick = () => this.setZoom(clamp(App.zoom / 1.2, 0.2, 4));
+    $('#zIn').onclick = () => this.setZoom(clamp(App.zoom * 1.2, 0.2, 4));
+    $('#zoom').onclick = () => this.zMenu($('#zMenu').hidden);
+    $('#fitW').onclick = () => { this.zMenu(false); this.fitZoom(); };
+    $('#fitP').onclick = () => { this.zMenu(false); this.fitPage(); };
+    for (const b of $$('#zMenu [data-z]')) b.onclick = () => { this.zMenu(false); this.setZoom(+b.dataset.z); };
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('#bar')) this.zMenu(false); });
+
+    // 빈 화면
+    $('#btnHeroAdd').onclick = () => $('#fileInput').click();
+    $('#btnHeroPhotos').onclick = () => $('#photoInput').click();
+    let dragDepth = 0;
+    addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { dragDepth++; document.body.classList.add('dragging'); } });
+    addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+    addEventListener('drop', () => { dragDepth = 0; document.body.classList.remove('dragging'); });
 
     // 검색
     const sp = $('#srcPills');
@@ -229,6 +246,7 @@ const UI = {
     // 외부 끌어다 놓기
     this.wireDrop(sc, true);
     this.wireDrop($('#results'), false);
+    this.wireDrop($('#empty'), false);
 
     // 붙여넣기
     document.addEventListener('paste', e => {
@@ -310,7 +328,19 @@ const UI = {
     this.renderZoomPills();
   },
   renderZoomPills() {
-    for (const b of $$('#zoomPills .pill')) b.classList.toggle('on', b.dataset.z !== 'fit' && Math.abs(+b.dataset.z - App.zoom) < 0.001);
+    $('#zoom').textContent = `${Math.round(App.zoom * 100)}%`;
+    for (const b of $$('#zMenu [data-z]')) b.classList.toggle('on', Math.abs(+b.dataset.z - App.zoom) < 0.001);
+  },
+  zMenu(open) {
+    $('#zMenu').hidden = !open;
+    $('#zoom').setAttribute('aria-expanded', String(!!open));
+  },
+  fitPage() {
+    const sc = $('#scroll');
+    const s = App.ps;
+    App.zoom = clamp(Math.min((sc.clientWidth - 56) / (PS.pageW(s) * this.basePx), (sc.clientHeight - 130) / (PS.pageH(s) * this.basePx)), 0.2, 4);
+    this.renderPages();
+    this.renderZoomPills();
   },
 
   /* --- 전체 그리기 --- */
@@ -322,6 +352,7 @@ const UI = {
     this.renderOrder();
     this.renderInspector();
     this.renderStatus();
+    $('#empty').hidden = App.project.items.length > 0;
   },
 
   renderToolbar() {
@@ -776,7 +807,7 @@ const UI = {
         el('div', { class: 'meta' }, el('div', { class: 't' }, r.title), el('div', { class: 's' }, r.sub || '')),
         el('span', { class: 'badge' }, r.kind === 'library' ? '보관함' : r.kind === 'folder' ? '폴더' : '웹'),
       );
-      const add = el('button', { class: 'icon-btn', title: '자동 배치에 추가', type: 'button', html: icon('plus') });
+      const add = el('button', { class: 'ib', title: '자동 배치에 추가', type: 'button', html: icon('plus') });
       add.onclick = ev => { ev.stopPropagation(); App.addResults([r]); };
       row.append(add);
       row._load = async () => {
@@ -815,8 +846,10 @@ const UI = {
     const p = $('#progress');
     p.hidden = !show;
     if (text) $('#progressText').textContent = text;
-    $('#progressBar').style.width = frac === undefined || frac === null ? '0' : `${Math.round(frac * 100)}%`;
-    $('#progressBar').parentElement.style.display = frac === undefined && text ? 'none' : '';
+    const bar = $('#progressBar').parentElement;
+    const indet = frac === undefined || frac === null;
+    bar.classList.toggle('indet', indet);
+    if (!indet) $('#progressBar').style.width = `${Math.round(frac * 100)}%`;
   },
   alert(title, msg) { return Dialogs.alert(title, msg); },
 

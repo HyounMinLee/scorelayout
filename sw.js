@@ -1,9 +1,9 @@
 /* 오프라인 실행용 서비스 워커: 앱 파일을 캐시하고, 온라인이면 새 버전을 받아 갱신 */
-const CACHE = 'scorelayout-v3';
+const CACHE = 'scorelayout-v4';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/util.js', 'js/model.js', 'js/images.js', 'js/search.js', 'js/export.js', 'js/app.js', 'js/ui.js', 'js/dialogs.js',
-  'icons/logo.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
+  'icons/favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
 ];
 
 self.addEventListener('install', e => {
