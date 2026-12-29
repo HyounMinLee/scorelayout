@@ -206,6 +206,19 @@ body.dragging .scroll, body.dragging #empty { outline: 4px solid var(--accent-te
 .info-box { background: var(--soft); border-radius: 16px; padding: 12px 14px; font-size: 13px; line-height: 1.7; color: var(--sub); word-break: keep-all; }
 .info-box b { color: var(--ink); }
 
+/* 글상자 모양 */
+.section-title.sub { font-size: 13px; color: var(--sub); margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.preset { border: 0; background: var(--soft); border-radius: 14px; padding: 6px 6px 5px; display: grid; gap: 4px; justify-items: center; font-size: 12px; font-weight: 600; color: var(--sub); transition: background .15s, box-shadow .15s; }
+.preset:hover { background: var(--soft2); color: var(--ink); }
+.preset canvas { width: 100%; height: auto; aspect-ratio: 40 / 25; background: #fff; border-radius: 6px; display: block; }
+.preset.on { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-text); }
+.pills.seg { background: var(--soft); border-radius: 999px; padding: 2px; flex: 1; }
+.pills.seg .pill { flex: 1; min-height: 32px; padding: 0 6px; font-size: 13px; }
+.mini { display: inline-flex; align-items: center; gap: 5px; }
+.mini .num { width: 66px; }
+.muted.small { font-size: 12px; }
+
 /* 스위치 */
 .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 600; user-select: none; -webkit-user-select: none; min-height: 36px; }
 .switch input { display: none; }

@@ -79,12 +79,17 @@ function newImageItem(lib, s) {
 }
 
 function newTextItem(app, s) {
-  return {
+  const t = {
     id: uid(), kind: 'text', page: 0, x: PS.left(s), y: PS.top(s), w: PS.colW(s), h: 40, isPinned: true,
     text: '콘티\n1. \n2. \n3. \n4. ', fontName: app.defaultFont, fontSize: app.defaultFontSize, bold: app.defaultBold,
     lineSpacing: app.defaultLineSpacing, showBorder: app.defaultShowBorder, whiteBackground: app.defaultWhiteBackground,
     textColorHex: '#000000',
   };
+  TextStyle.apply(t, Object.assign({}, TEXT_STYLE_DEFAULT,
+    app.defaultShowBorder === false ? { borderStyle: 'none' } : {},
+    app.defaultWhiteBackground === false ? { bgHex: '' } : {},
+    app.defaultTextStyle || {}));
+  return t;
 }
 
 function itemDisplayName(it) {
@@ -361,15 +366,59 @@ const LayoutEngine = {
 };
 
 /* --- 글상자 그리기(화면·PDF·HWPX 공용) --- */
+/* --- 글상자 모양 --- */
+const TEXT_STYLE_DEFAULT = {
+  borderStyle: 'solid', borderWidthMm: 0.35, borderColorHex: '#000000', radiusMm: 0, bgHex: '#FFFFFF', padMm: 1.5,
+  align: 'left', vAlign: 'top', titleMode: 'none', titleScale: 1.25, titleColorHex: '#111111',
+};
+const TEXT_PRESETS = {
+  basic: { label: '기본', style: { ...TEXT_STYLE_DEFAULT } },
+  clean: { label: '깔끔', style: { ...TEXT_STYLE_DEFAULT, borderStyle: 'none', bgHex: '', padMm: 1 } },
+  card: { label: '둥근 카드', style: { ...TEXT_STYLE_DEFAULT, borderStyle: 'none', bgHex: '#F1F1EE', radiusMm: 3, padMm: 3, titleMode: 'bold' } },
+  rule: { label: '제목 구분선', style: { ...TEXT_STYLE_DEFAULT, borderWidthMm: 0.5, borderColorHex: '#222222', radiusMm: 2, padMm: 2.5, titleMode: 'rule', titleScale: 1.3, titleColorHex: '#222222' } },
+  band: { label: '제목 띠', style: { ...TEXT_STYLE_DEFAULT, borderWidthMm: 0.5, borderColorHex: '#222222', radiusMm: 2, padMm: 2.5, titleMode: 'band', titleScale: 1.2, titleColorHex: '#222222' } },
+  dashed: { label: '점선 메모', style: { ...TEXT_STYLE_DEFAULT, borderStyle: 'dashed', borderWidthMm: 0.4, borderColorHex: '#555555', radiusMm: 2, padMm: 2.5 } },
+};
+const TEXT_STYLE_KEYS = Object.keys(TEXT_STYLE_DEFAULT);
+
+const TextStyle = {
+  /** 예전 글상자(showBorder/whiteBackground만 있음)도 읽을 수 있게 기본값을 채운 모양 */
+  of(t) {
+    const st = { ...TEXT_STYLE_DEFAULT };
+    if (t.showBorder === false) st.borderStyle = 'none';
+    if (t.whiteBackground === false) st.bgHex = '';
+    for (const k of TEXT_STYLE_KEYS) if (t[k] !== undefined && t[k] !== null) st[k] = t[k];
+    st.borderWidthMm = clamp(+st.borderWidthMm || 0, 0, 5);
+    st.radiusMm = clamp(+st.radiusMm || 0, 0, 50);
+    st.padMm = clamp(+st.padMm || 0, 0, 30);
+    st.titleScale = clamp(+st.titleScale || 1, 0.8, 3);
+    return st;
+  },
+  apply(t, style) {
+    for (const k of TEXT_STYLE_KEYS) if (style[k] !== undefined) t[k] = style[k];
+    t.showBorder = (t.borderStyle || 'solid') !== 'none';
+    t.whiteBackground = !!t.bgHex;
+  },
+  pick(t) { const st = this.of(t); const o = {}; for (const k of TEXT_STYLE_KEYS) o[k] = st[k]; return o; },
+  presetOf(t) {
+    const cur = JSON.stringify(this.pick(t));
+    for (const [k, p] of Object.entries(TEXT_PRESETS)) if (JSON.stringify(this.pick({ ...p.style })) === cur) return k;
+    return null;
+  },
+  /** HWPX 글상자로 그대로 옮길 수 없는 모양(제목 띠·구분선)이면 그림으로 넣는다 */
+  needsImage(t) { const m = this.of(t).titleMode; return m === 'band' || m === 'rule'; },
+  /** 밝은 색이면 어두운 글자, 어두운 색이면 흰 글자 */
+  onColor(hex) { const { r, g, b } = hexToRgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? '#111111' : '#FFFFFF'; },
+};
+
+/* --- 글상자 그리기(화면·PDF·HWPX 공용) --- */
 const TextRenderer = {
   ptToMm: 25.4 / 72,
-  padMm: 1.5,
-  borderMm: 0.35,
-  fontCss(t, unitsPerMm) {
-    const px = t.fontSize * this.ptToMm * unitsPerMm;
-    return `${t.bold ? 'bold ' : ''}${px}px "${t.fontName}", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+  fontCss(t, unitsPerMm, scale = 1, bold = t.bold) {
+    const px = t.fontSize * scale * this.ptToMm * unitsPerMm;
+    return `${bold ? 'bold ' : ''}${px}px "${t.fontName}", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
   },
-  /** 줄바꿈 계산(글자 단위 줄바꿈, 단어 유지 우선) */
+  /** 줄바꿈 계산(글자 단위 줄바꿈, 공백 단위 우선) */
   wrap(ctx, text, maxW) {
     const out = [];
     for (const para of (text || '').replace(/\r\n/g, '\n').split('\n')) {
@@ -388,41 +437,110 @@ const TextRenderer = {
     }
     return out;
   },
-  /** ctx 좌표계: 항목 왼쪽 위 = (0,0), 단위 = unitsPerMm */
-  draw(ctx, t, unitsPerMm) {
-    const W = t.w * unitsPerMm, H = t.h * unitsPerMm;
-    if (t.whiteBackground) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); }
-    const pad = this.padMm * unitsPerMm;
-    ctx.font = this.fontCss(t, unitsPerMm);
-    ctx.fillStyle = normalizeHex(t.textColorHex);
-    ctx.textBaseline = 'top';
-    const lineH = t.fontSize * this.ptToMm * unitsPerMm * t.lineSpacing;
-    const lines = this.wrap(ctx, t.text, W - pad * 2);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, W, H);
-    ctx.clip();
-    let y = pad;
-    const fontPx = t.fontSize * this.ptToMm * unitsPerMm;
-    for (const l of lines) {
-      ctx.fillText(l, pad, y + (lineH - fontPx) / 2);
-      y += lineH;
+  /** 제목 줄과 본문 줄을 나눠 배치 정보 계산 (단위: unitsPerMm) */
+  layout(ctx, t, u) {
+    const st = TextStyle.of(t);
+    const W = t.w * u, H = t.h * u;
+    const pad = st.padMm * u;
+    const innerW = Math.max(1, W - pad * 2);
+    const bodyPx = t.fontSize * this.ptToMm * u;
+    const bodyLH = bodyPx * t.lineSpacing;
+    const raw = (t.text || '').replace(/\r\n/g, '\n');
+    let titleText = null, bodyText = raw;
+    if (st.titleMode !== 'none') {
+      const i = raw.indexOf('\n');
+      titleText = i < 0 ? raw : raw.slice(0, i);
+      bodyText = i < 0 ? '' : raw.slice(i + 1);
     }
+    let title = null;
+    if (titleText !== null) {
+      const px = bodyPx * st.titleScale;
+      ctx.font = this.fontCss(t, u, st.titleScale, true);
+      const lines = this.wrap(ctx, titleText, innerW);
+      const lh = px * Math.max(1.15, Math.min(t.lineSpacing, 1.4));
+      title = { lines, px, lh, h: lines.length * lh };
+    }
+    ctx.font = this.fontCss(t, u);
+    const body = bodyText === '' && title ? [] : this.wrap(ctx, bodyText, innerW);
+    const gap = title ? (st.titleMode === 'band' ? pad * 0.9 + 0.8 * u : st.titleMode === 'rule' ? 2.4 * u : 0.8 * u) : 0;
+    const bandH = title && st.titleMode === 'band' ? title.h + pad * 1.4 : 0;
+    return { st, W, H, pad, innerW, bodyPx, bodyLH, title, body, gap, bandH };
+  },
+  roundRect(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  },
+  /** ctx 좌표계: 항목 왼쪽 위 = (0,0), 단위 = unitsPerMm */
+  draw(ctx, t, u) {
+    const L = this.layout(ctx, t, u);
+    const { st, W, H, pad, innerW, bodyPx, bodyLH, title, body, gap, bandH } = L;
+    const bw = st.borderStyle === 'none' ? 0 : Math.max(st.borderWidthMm * u, 0.5);
+    const r = st.radiusMm * u;
+    ctx.save();
+    this.roundRect(ctx, 0, 0, W, H, r);
+    if (st.bgHex) { ctx.fillStyle = normalizeHex(st.bgHex); ctx.fill(); }
+    ctx.clip();
+    if (bandH) {
+      ctx.fillStyle = normalizeHex(st.titleColorHex);
+      ctx.fillRect(0, 0, W, bandH);
+    }
+    const xFor = () => (st.align === 'center' ? W / 2 : st.align === 'right' ? W - pad : pad);
+    ctx.textAlign = st.align === 'center' ? 'center' : st.align === 'right' ? 'right' : 'left';
+    ctx.textBaseline = 'top';
+    // 세로 정렬: 띠가 있으면 본문 영역 기준, 없으면 제목+본문 전체 기준
+    const bodyH = body.length * bodyLH;
+    let y;
+    if (bandH) {
+      y = (bandH - title.h) / 2;
+      ctx.font = this.fontCss(t, u, st.titleScale, true);
+      ctx.fillStyle = TextStyle.onColor(st.titleColorHex);
+      for (const l of title.lines) { ctx.fillText(l, xFor(), y + (title.lh - title.px) / 2); y += title.lh; }
+      const top = bandH + pad * 0.9, avail = H - top - pad;
+      y = top + (st.vAlign === 'middle' ? Math.max(0, (avail - bodyH) / 2) : st.vAlign === 'bottom' ? Math.max(0, avail - bodyH) : 0);
+    } else {
+      const total = (title ? title.h + gap : 0) + bodyH;
+      const avail = H - pad * 2;
+      y = pad + (st.vAlign === 'middle' ? Math.max(0, (avail - total) / 2) : st.vAlign === 'bottom' ? Math.max(0, avail - total) : 0);
+      if (title) {
+        ctx.font = this.fontCss(t, u, st.titleScale, true);
+        ctx.fillStyle = normalizeHex(st.titleMode === 'rule' || st.titleMode === 'bold' ? st.titleColorHex : t.textColorHex);
+        for (const l of title.lines) { ctx.fillText(l, xFor(), y + (title.lh - title.px) / 2); y += title.lh; }
+        if (st.titleMode === 'rule') {
+          ctx.fillStyle = normalizeHex(st.titleColorHex);
+          const lw = Math.max(0.35 * u, 1);
+          ctx.fillRect(pad, y + gap / 2 - lw / 2, innerW, lw);
+        }
+        y += gap;
+      }
+    }
+    ctx.font = this.fontCss(t, u);
+    ctx.fillStyle = normalizeHex(t.textColorHex);
+    for (const l of body) { ctx.fillText(l, xFor(), y + (bodyLH - bodyPx) / 2); y += bodyLH; }
     ctx.restore();
-    if (t.showBorder) {
-      const b = this.borderMm * unitsPerMm;
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = b;
-      ctx.strokeRect(b / 2, b / 2, W - b, H - b);
+    if (bw > 0) {
+      ctx.save();
+      ctx.strokeStyle = normalizeHex(st.borderColorHex);
+      ctx.lineWidth = bw;
+      if (st.borderStyle === 'dashed') ctx.setLineDash([2.2 * u, 1.3 * u]);
+      if (st.borderStyle === 'dotted') { ctx.setLineDash([0.001, bw * 2.2]); ctx.lineCap = 'round'; }
+      this.roundRect(ctx, bw / 2, bw / 2, W - bw, H - bw, Math.max(0, r - bw / 2));
+      ctx.stroke();
+      ctx.restore();
     }
   },
   fitHeightMm(t) {
     const c = makeCanvas(4, 4).getContext('2d');
     const u = 10;
-    c.font = this.fontCss(t, u);
-    const lines = this.wrap(c, t.text, (t.w - this.padMm * 2) * u);
-    const lineMm = t.fontSize * this.ptToMm * t.lineSpacing;
-    return Math.max(8, Math.ceil((lines.length * lineMm + this.padMm * 2 + 0.5) * 10) / 10);
+    const L = this.layout(c, { ...t, h: 1000 }, u);
+    const titleH = L.title ? (L.bandH ? L.bandH + L.pad * 0.9 : L.title.h + L.gap) : 0;
+    const content = titleH + L.body.length * L.bodyLH + (L.bandH ? L.pad : L.pad * 2);
+    return Math.max(8, Math.ceil((content / u + 0.5) * 10) / 10);
   },
   toCanvas(t, unitsPerMm) {
     const c = makeCanvas(t.w * unitsPerMm, t.h * unitsPerMm);
@@ -430,3 +548,4 @@ const TextRenderer = {
     return c;
   },
 };
+

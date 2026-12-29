@@ -751,11 +751,84 @@ const UI = {
     box.append(numProp('크기', it.fontSize, 0.5, v => App.updateItem(it.id, t => { t.fontSize = clamp(v, 4, 200); }), 'pt'));
     box.append(numProp('줄 간격', it.lineSpacing, 0.05, v => App.updateItem(it.id, t => { t.lineSpacing = clamp(v, 0.8, 4); }), '배'));
     box.append(sw('굵게', it.bold, v => App.updateItem(it.id, t => { t.bold = v; })));
-    box.append(sw('테두리', it.showBorder, v => App.updateItem(it.id, t => { t.showBorder = v; })));
-    box.append(sw('흰 배경', it.whiteBackground, v => App.updateItem(it.id, t => { t.whiteBackground = v; })));
     const col = el('input', { type: 'color', value: normalizeHex(it.textColorHex).toLowerCase() });
     col.addEventListener('change', () => App.updateItem(it.id, t => { t.textColorHex = col.value.toUpperCase(); }));
     box.append(el('div', { class: 'prop' }, el('label', null, '글자색'), col));
+
+    // --- 모양 ---
+    const st = TextStyle.of(it);
+    const setStyle = (patch, grow) => App.updateItem(it.id, t => {
+      TextStyle.apply(t, { ...TextStyle.pick(t), ...patch });
+      if (grow) t.h = Math.max(t.h, TextRenderer.fitHeightMm(t));
+    });
+    box.append(el('div', { class: 'section-title sub' }, '모양'));
+    const curPreset = TextStyle.presetOf(it);
+    const grid = el('div', { class: 'preset-grid' });
+    for (const [k, p] of Object.entries(TEXT_PRESETS)) {
+      const sample = { ...it, x: 0, y: 0, w: 40, h: 25, fontSize: 9, lineSpacing: 1.3, text: '콘티\n1. 주님의 사랑\n2. 은혜 아니면', textColorHex: '#111111' };
+      TextStyle.apply(sample, p.style);
+      const cv = TextRenderer.toCanvas(sample, 4);
+      const b = el('button', { class: 'preset' + (curPreset === k ? ' on' : ''), type: 'button', title: p.label }, cv, el('span', null, p.label));
+      b.onclick = () => setStyle(p.style, true);
+      grid.append(b);
+    }
+    box.append(grid);
+
+    const seg = (opts, cur, on) => {
+      const w = el('div', { class: 'pills seg' });
+      for (const [v, label] of opts) w.append(el('button', { class: 'pill' + (cur === v ? ' on' : ''), type: 'button', onclick: () => on(v) }, label));
+      return w;
+    };
+    const row = (label, ...c) => el('div', { class: 'prop' }, el('label', null, label), ...c);
+    const mini = (value, step, min, max, on, unit = 'mm') => {
+      const inp = el('input', { class: 'num', type: 'number', step: String(step), min, max, value: fmt1(value), inputmode: 'decimal' });
+      inp.addEventListener('change', () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) on(clamp(v, min, max)); });
+      return el('span', { class: 'mini' }, inp, el('span', { class: 'muted' }, unit));
+    };
+    const colorIn = (hex, on) => {
+      const c = el('input', { type: 'color', value: normalizeHex(hex || '#FFFFFF').toLowerCase() });
+      c.addEventListener('change', () => on(c.value.toUpperCase()));
+      return c;
+    };
+    const selectIn = (opts, cur, on) => {
+      const e = el('select', null, ...opts.map(([v, l]) => el('option', { value: v }, l)));
+      e.value = cur;
+      e.addEventListener('change', () => on(e.value));
+      return e;
+    };
+
+    box.append(row('가로', seg([['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']], st.align, v => setStyle({ align: v }))));
+    box.append(row('세로', seg([['top', '위'], ['middle', '가운데'], ['bottom', '아래']], st.vAlign, v => setStyle({ vAlign: v }))));
+    box.append(row('첫 줄', selectIn([['none', '본문과 같게'], ['bold', '크고 굵게'], ['rule', '제목 + 구분선'], ['band', '제목 띠']], st.titleMode, v => setStyle({ titleMode: v }, true))));
+    if (st.titleMode !== 'none') {
+      box.append(row('', mini(st.titleScale, 0.05, 0.8, 3, v => setStyle({ titleScale: v }, true), '배'),
+        colorIn(st.titleColorHex, v => setStyle({ titleColorHex: v })), el('span', { class: 'muted small' }, st.titleMode === 'band' ? '띠 색' : '제목 색')));
+    }
+    box.append(row('테두리', selectIn([['none', '없음'], ['solid', '실선'], ['dashed', '점선'], ['dotted', '둥근 점']], st.borderStyle, v => setStyle({ borderStyle: v }))));
+    if (st.borderStyle !== 'none') {
+      box.append(row('', mini(st.borderWidthMm, 0.05, 0.1, 3, v => setStyle({ borderWidthMm: v })), colorIn(st.borderColorHex, v => setStyle({ borderColorHex: v })), el('span', { class: 'muted small' }, '두께·색')));
+    }
+    box.append(row('둥글기', mini(st.radiusMm, 0.5, 0, 30, v => setStyle({ radiusMm: v }))));
+    box.append(row('안쪽 여백', mini(st.padMm, 0.5, 0, 20, v => setStyle({ padMm: v }, true))));
+    const bgMode = !st.bgHex ? 'none' : normalizeHex(st.bgHex) === '#FFFFFF' ? 'white' : 'color';
+    box.append(row('배경', selectIn([['none', '투명'], ['white', '흰색'], ['color', '색 지정']], bgMode, v => setStyle({ bgHex: v === 'none' ? '' : v === 'white' ? '#FFFFFF' : '#F1F1EE' })),
+      bgMode === 'color' ? colorIn(st.bgHex, v => setStyle({ bgHex: v })) : null));
+    if (TextStyle.needsImage(it)) {
+      box.append(el('div', { class: 'hint' }, '제목 띠·구분선 모양은 HWPX에서 그림으로 들어갑니다(한글에서 글자 수정 불가). PDF는 그대로 나옵니다.'));
+    }
+    box.append(el('div', { class: 'btn-grid' },
+      btn('pin', '이 모양을 기본으로', () => {
+        App.settings.defaultTextStyle = TextStyle.pick(it);
+        App.saveSettings();
+        App.setStatus('새 글상자에 이 모양을 씁니다.');
+      }),
+      btn('spark', '모든 글상자에 적용', () => {
+        const style = TextStyle.pick(it);
+        App.edit(p => { for (const t of p.items) if (t.kind === 'text') { TextStyle.apply(t, style); t.h = Math.max(t.h, TextRenderer.fitHeightMm(t)); } });
+        App.setStatus('모든 글상자에 같은 모양을 적용했습니다.');
+      }),
+    ));
+    box.append(el('div', { class: 'section-title sub' }, '크기'));
     box.append(numProp('너비', it.w, 0.5, v => App.resize(it.id, v, it.h, true)));
     box.append(numProp('높이', it.h, 0.5, v => App.resize(it.id, it.w, v, true)));
     box.append(el('div', { class: 'btn-grid' },

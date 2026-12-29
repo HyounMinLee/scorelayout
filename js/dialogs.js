@@ -603,8 +603,16 @@ const Dialogs = {
           row('크기(pt)', num(() => s.defaultFontSize, v => { s.defaultFontSize = v; }, 0.5, 4, 200)),
           row('줄 간격(배)', num(() => s.defaultLineSpacing, v => { s.defaultLineSpacing = v; }, 0.05, 0.8, 4)),
           row('', sw('굵게', () => s.defaultBold, v => { s.defaultBold = v; })),
-          row('', sw('테두리', () => s.defaultShowBorder, v => { s.defaultShowBorder = v; })),
-          row('', sw('흰 배경', () => s.defaultWhiteBackground, v => { s.defaultWhiteBackground = v; })),
+          row('기본 모양', (() => {
+            const cur = s.defaultTextStyle ? TextStyle.presetOf(s.defaultTextStyle) : 'basic';
+            const opts = Object.entries(TEXT_PRESETS).map(([k, p]) => [k, p.label]);
+            if (!cur) opts.push(['custom', '직접 저장한 모양']);
+            const e = el('select', null, ...opts.map(([v, l]) => el('option', { value: v }, l)));
+            e.value = cur || 'custom';
+            e.onchange = () => { if (TEXT_PRESETS[e.value]) { s.defaultTextStyle = { ...TEXT_PRESETS[e.value].style }; delete s.defaultShowBorder; delete s.defaultWhiteBackground; } };
+            return e;
+          })()),
+          el('div', { class: 'hint' }, "글상자의 속성에서 모양을 다듬은 뒤 '이 모양을 기본으로'를 누르면 그 모양이 기본이 됩니다."),
           el('div', { class: 'hint' }, 'HWPX에서는 PC에 같은 이름의 글꼴이 있어야 같은 모양으로 보입니다. 없으면 한글이 다른 글꼴로 바꿔 보여 줍니다.'),
         ];
       },

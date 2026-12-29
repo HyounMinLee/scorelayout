@@ -101,7 +101,8 @@ const PdfExporter = {
           opt = { gray, lossless: gray, alpha: false };
         } else {
           c = TextRenderer.toCanvas(it, 600 / 25.4);
-          opt = { gray: false, lossless: true, alpha: !it.whiteBackground };
+          const ts = TextStyle.of(it);
+          opt = { gray: false, lossless: true, alpha: !ts.bgHex || ts.radiusMm > 0 };
         }
         const id = await this.imageObj(pdf, c, opt);
         c.width = 0;
@@ -153,13 +154,22 @@ const HwpxExporter = {
     const styleOf = new Map();
     let styleId = 1;
     if (!s.hwpxTextAsImage) {
-      for (const t of project.items.filter(i => i.kind === 'text')) {
+      for (const t of project.items.filter(i => i.kind === 'text' && !TextStyle.needsImage(i))) {
+        const st = TextStyle.of(t);
         let idx = fonts.indexOf(t.fontName);
         if (idx < 0) { fonts.push(t.fontName); idx = fonts.length - 1; }
+        const align = st.align === 'center' ? 'CENTER' : st.align === 'right' ? 'RIGHT' : 'LEFT';
+        const ids = { body: styleId, title: null };
         charPrs += this.charPr(styleId, Math.round(t.fontSize * 100), idx, t.bold, normalizeHex(t.textColorHex));
-        paraPrs += this.paraPr(styleId, Math.round(t.lineSpacing * 100), 'LEFT');
-        styleOf.set(t.id, styleId);
+        paraPrs += this.paraPr(styleId, Math.round(t.lineSpacing * 100), align);
         styleId++;
+        if (st.titleMode === 'bold') {
+          ids.title = styleId;
+          charPrs += this.charPr(styleId, Math.round(t.fontSize * st.titleScale * 100), idx, true, normalizeHex(st.titleColorHex));
+          paraPrs += this.paraPr(styleId, Math.round(Math.min(t.lineSpacing, 1.4) * 100), align);
+          styleId++;
+        }
+        styleOf.set(t.id, ids);
       }
     }
 
@@ -176,7 +186,7 @@ const HwpxExporter = {
       const items = project.items.filter(it => it.page === page)
         .sort((a, b) => (a.kind === 'text' ? 1 : 0) - (b.kind === 'text' ? 1 : 0));
       for (const it of items) {
-        if (it.kind === 'image' || s.hwpxTextAsImage) {
+        if (it.kind === 'image' || s.hwpxTextAsImage || TextStyle.needsImage(it)) {
           const c = it.kind === 'image'
             ? await ImageCache.exportPiece(it, s.maxExportDpi, fullCache)
             : TextRenderer.toCanvas(it, 600 / 25.4);
@@ -188,7 +198,7 @@ const HwpxExporter = {
           bins.push(b);
           sec += '<hp:run charPrIDRef="0">' + this.pic(objId, z, b.id, it) + '</hp:run>';
         } else {
-          sec += '<hp:run charPrIDRef="0">' + this.textRect(objId, z, it, styleOf.get(it.id) || 0) + '</hp:run>';
+          sec += '<hp:run charPrIDRef="0">' + this.textRect(objId, z, it, styleOf.get(it.id) || { body: 0, title: null }) + '</hp:run>';
         }
         objId++; z++; done++;
         if (progress) progress(done / total);
@@ -309,23 +319,29 @@ const HwpxExporter = {
       this.shapeTail(x, y, w, h) + '</hp:pic>';
   },
 
-  textRect(id, z, t, style) {
+  textRect(id, z, t, styles) {
+    const st = TextStyle.of(t);
     const x = this.u(t.x), y = this.u(t.y), w = this.u(t.w), h = this.u(t.h);
-    const line = t.showBorder
-      ? '<hp:lineShape color="#000000" width="99" style="SOLID" endCap="FLAT" headStyle="NORMAL" tailStyle="NORMAL" headfill="1" tailfill="1" headSz="MEDIUM_MEDIUM" tailSz="MEDIUM_MEDIUM" outlineStyle="NORMAL" alpha="0"/>'
+    const lineStyle = { solid: 'SOLID', dashed: 'DASH', dotted: 'DOT' }[st.borderStyle];
+    const line = lineStyle
+      ? `<hp:lineShape color="${normalizeHex(st.borderColorHex)}" width="${Math.max(1, this.u(st.borderWidthMm))}" style="${lineStyle}" endCap="FLAT" headStyle="NORMAL" tailStyle="NORMAL" headfill="1" tailfill="1" headSz="MEDIUM_MEDIUM" tailSz="MEDIUM_MEDIUM" outlineStyle="NORMAL" alpha="0"/>`
       : '<hp:lineShape color="#000000" width="0" style="NONE" endCap="FLAT" headStyle="NORMAL" tailStyle="NORMAL" headfill="1" tailfill="1" headSz="MEDIUM_MEDIUM" tailSz="MEDIUM_MEDIUM" outlineStyle="NORMAL" alpha="0"/>';
-    const fill = t.whiteBackground ? '<hc:fillBrush><hc:winBrush faceColor="#FFFFFF" hatchColor="#000000" alpha="0"/></hc:fillBrush>' : '';
-    let s = `<hp:rect id="${id}" zOrder="${z}" numberingType="PICTURE" textWrap="IN_FRONT_OF_TEXT" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="${id}" ratio="0">`;
+    const fill = st.bgHex ? `<hc:fillBrush><hc:winBrush faceColor="${normalizeHex(st.bgHex)}" hatchColor="#000000" alpha="0"/></hc:fillBrush>` : '';
+    // 모서리 곡률(%) = 반지름 ÷ 짧은 변 × 100 (0~50)
+    const ratio = Math.round(clamp(st.radiusMm / Math.max(1, Math.min(t.w, t.h)) * 100, 0, 50));
+    const vAlign = st.vAlign === 'middle' ? 'CENTER' : st.vAlign === 'bottom' ? 'BOTTOM' : 'TOP';
+    let s = `<hp:rect id="${id}" zOrder="${z}" numberingType="PICTURE" textWrap="IN_FRONT_OF_TEXT" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="${id}" ratio="${ratio}">`;
     s += this.shapeHead(w, h) + line + fill;
     s += '<hp:shadow type="NONE" color="#B2B2B2" offsetX="0" offsetY="0" alpha="0"/>';
     s += `<hp:drawText lastWidth="${w}" name="" editable="0">`;
-    s += '<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="TOP" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">';
+    s += `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="${vAlign}" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">`;
     (t.text || '').replace(/\r\n/g, '\n').split('\n').forEach((l, i) => {
-      s += `<hp:p id="${i}" paraPrIDRef="${style}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${style}">`;
+      const sid = i === 0 && styles.title !== null ? styles.title : styles.body;
+      s += `<hp:p id="${i}" paraPrIDRef="${sid}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${sid}">`;
       s += l ? `<hp:t>${this.x(l)}</hp:t>` : '<hp:t/>';
       s += '</hp:run></hp:p>';
     });
-    const pad = this.u(1.5);
+    const pad = this.u(st.padMm);
     s += `</hp:subList><hp:textMargin left="${pad}" right="${pad}" top="${pad}" bottom="${pad}"/></hp:drawText>`;
     s += `<hc:pt0 x="0" y="0"/><hc:pt1 x="${w}" y="0"/><hc:pt2 x="${w}" y="${h}"/><hc:pt3 x="0" y="${h}"/>`;
     s += this.shapeTail(x, y, w, h) + '</hp:rect>';
