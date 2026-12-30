@@ -470,18 +470,33 @@ const App = {
   },
 
   /* --- 출력 --- */
-  async export(kind) {
+  /** 출력 설정(마지막 선택 기억) */
+  exportOpts() {
+    const d = { format: 'A3', merge: true, marginMm: 10, vAlign: 'top', textScale: 'fit' };
+    try { return Object.assign(d, JSON.parse(localStorage.getItem('sl.exportOpts') || '{}')); } catch { return d; }
+  },
+  saveExportOpts(o) { localStorage.setItem('sl.exportOpts', JSON.stringify(o)); },
+
+  /** 출력할 문서: A3는 현재 배치 그대로, A4는 한 장에 하나씩 다시 배치한 가상 문서 */
+  exportProject(o) {
+    return o.format === 'A4' ? SheetLayout.a4(this.project, o) : this.project;
+  },
+
+  async export(kind, o = this.exportOpts()) {
     if (this.busy) return;
+    if (!this.project.items.length) { UI.alert('출력', '배치된 항목이 없습니다.'); return; }
     this.busy = true;
-    UI.progress(true, kind === 'pdf' ? 'PDF 만드는 중…' : 'HWPX 만드는 중…', 0);
+    const label = `${o.format === 'A4' ? 'A4 낱장 ' : ''}${kind === 'pdf' ? 'PDF' : 'HWPX'}`;
+    UI.progress(true, `${label} 만드는 중…`, 0);
     try {
       await Promise.all([...new Set(this.project.items.filter(i => i.kind === 'image').map(i => i.imageID))].map(id => ImageCache.ensure(id)));
       const prog = f => UI.progress(true, null, f);
-      const blob = kind === 'pdf' ? await PdfExporter.export(this.project, prog) : await HwpxExporter.export(this.project, prog);
-      const name = `${fileSafe(this.project.name)}.${kind === 'pdf' ? 'pdf' : 'hwpx'}`;
+      const doc = this.exportProject(o);
+      const blob = kind === 'pdf' ? await PdfExporter.export(doc, prog) : await HwpxExporter.export(doc, prog);
+      const name = `${fileSafe(this.project.name)}${o.format === 'A4' ? '_A4' : ''}.${kind === 'pdf' ? 'pdf' : 'hwpx'}`;
       UI.progress(false);
       UI.offerFile(blob, name);
-      this.setStatus(`${name} 준비 완료 (${(blob.size / 1048576).toFixed(1)} MB)`);
+      this.setStatus(`${name} 준비 완료 (${pageCount(doc)}쪽, ${(blob.size / 1048576).toFixed(1)} MB)`);
     } catch (e) {
       console.error(e);
       UI.progress(false);

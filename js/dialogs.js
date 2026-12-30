@@ -451,6 +451,87 @@ const Dialogs = {
     setTimeout(() => rows.find(r => !r.inp.value)?.inp.focus(), 50);
   },
 
+  /* ===== 내보내기: A3 배치 / A4 낱장 ===== */
+  exportDialog(kind) {
+    if (!App.project.items.length) { this.alert('내보내기', '배치된 항목이 없습니다. 이미지나 글상자를 먼저 추가하세요.'); return; }
+    const o = App.exportOpts();
+    const a3Pages = pageCount(App.project);
+    const box = el('div', { class: 'form' });
+    const svgA3 = '<svg viewBox="0 0 64 80" aria-hidden="true"><rect x="10" y="4" width="44" height="62" rx="3" class="fm-paper"/><rect x="15" y="10" width="16" height="10" rx="1.5" class="fm-text"/><rect x="15" y="23" width="16" height="38" rx="1.5" class="fm-img"/><rect x="33" y="10" width="16" height="30" rx="1.5" class="fm-img"/><rect x="33" y="43" width="16" height="18" rx="1.5" class="fm-img"/></svg>';
+    const svgA4 = '<svg viewBox="0 0 64 80" aria-hidden="true"><rect x="22" y="2" width="34" height="48" rx="3" class="fm-paper back"/><rect x="15" y="10" width="34" height="48" rx="3" class="fm-paper back"/><rect x="8" y="18" width="34" height="48" rx="3" class="fm-paper"/><rect x="12" y="22" width="26" height="36" rx="1.5" class="fm-img"/></svg>';
+    const render = () => {
+      box.innerHTML = '';
+      const doc = o.format === 'A4' ? SheetLayout.a4(App.project, o) : null;
+      const a4Pages = (doc || SheetLayout.a4(App.project, o)).minPages;
+      const card = (fmt, svg, title, desc) => el('button', {
+        class: 'fmt' + (o.format === fmt ? ' on' : ''), type: 'button', 'aria-pressed': String(o.format === fmt),
+        onclick: () => { o.format = fmt; render(); },
+      }, el('span', { class: 'fmt-art', html: svg }), el('span', { class: 'fmt-t' }, title), el('span', { class: 'fmt-d' }, desc));
+      box.append(el('div', { class: 'fmt-grid' },
+        card('A3', svgA3, 'A3 배치', `지금 화면 그대로 · ${a3Pages}쪽`),
+        card('A4', svgA4, 'A4 낱장', `글상자·이미지를 한 장에 하나씩 · ${a4Pages}쪽`)));
+      if (o.format !== 'A4') return;
+      const sw = (key, label) => {
+        const c = el('input', { type: 'checkbox' });
+        c.checked = !!o[key];
+        c.onchange = () => { o[key] = c.checked; render(); };
+        return el('label', { class: 'switch' }, c, el('span', { class: 'track' }), label);
+      };
+      const seg = (key, opts) => {
+        const w = el('div', { class: 'pills seg' });
+        for (const [v, l] of opts) w.append(el('button', { class: 'pill' + (o[key] === v ? ' on' : ''), type: 'button', onclick: () => { o[key] = v; render(); } }, l));
+        return w;
+      };
+      const margin = el('input', { class: 'num', type: 'number', step: '1', min: '0', max: '40', value: o.marginMm, inputmode: 'decimal' });
+      margin.onchange = () => { const v = parseFloat(margin.value); if (Number.isFinite(v)) { o.marginMm = clamp(v, 0, 40); render(); } };
+      box.append(
+        sw('merge', '나뉜 조각을 한 곡으로 이어 붙이기'),
+        el('div', { class: 'row' }, el('span', { class: 'k' }, '여백'), el('span', { class: 'mini' }, margin, el('span', { class: 'muted' }, 'mm'))),
+        el('div', { class: 'row' }, el('span', { class: 'k' }, '세로 위치'), seg('vAlign', [['top', '위에 붙여서'], ['middle', '가운데']])),
+        el('div', { class: 'row' }, el('span', { class: 'k' }, '글상자 크기'), seg('textScale', [['fit', '용지에 맞게 키우기'], ['keep', '원래 크기']])),
+      );
+      // 쪽 미리보기
+      const prev = el('div', { class: 'sheet-prev' });
+      const n = Math.min(doc.minPages, 24);
+      for (let pg = 0; pg < n; pg++) {
+        const c = makeCanvas(84 * 2, 119 * 2);
+        c.style.width = '84px';
+        const g = c.getContext('2d');
+        const k = c.width / 210;
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        for (const it of doc.items.filter(i => i.page === pg)) {
+          if (it.kind === 'image') {
+            const piece = ImageCache.piece(it);
+            if (piece) g.drawImage(piece, it.x * k, it.y * k, it.w * k, it.h * k);
+            else { g.fillStyle = '#E6E6E3'; g.fillRect(it.x * k, it.y * k, it.w * k, it.h * k); }
+          } else {
+            g.save();
+            g.translate(it.x * k, it.y * k);
+            TextRenderer.draw(g, it, k);
+            g.restore();
+          }
+        }
+        const u = doc._units[pg];
+        prev.append(el('div', { class: 'sp' }, c, el('span', null, `${pg + 1}. ${u.name}`)));
+      }
+      if (doc.minPages > n) prev.append(el('div', { class: 'sp more' }, `외 ${doc.minPages - n}쪽`));
+      box.append(el('div', { class: 'section-title' }, `미리보기 · A4 ${doc.minPages}쪽`), prev);
+    };
+    render();
+    const other = kind === 'pdf' ? 'hwpx' : 'pdf';
+    const go = k => { App.saveExportOpts(o); setTimeout(() => App.export(k, { ...o }), 0); };
+    this.open({
+      title: '내보내기', size: 'mid',
+      content: box,
+      buttons: [
+        { label: '취소' },
+        { label: `${other === 'pdf' ? 'PDF' : 'HWPX'}로 저장`, icon: 'download', action: () => go(other) },
+        { label: `${kind === 'pdf' ? 'PDF' : 'HWPX'}로 저장`, icon: 'download', kind: 'accent', action: () => go(kind) },
+      ],
+    });
+  },
+
   /* ===== 문서 ===== */
   async documents() {
     const box = el('div', { class: 'list-box', style: { maxHeight: '55vh' } });

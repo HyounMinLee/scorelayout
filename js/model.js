@@ -46,8 +46,10 @@ function enhanceKey(o) {
 
 /* --- 용지/단 계산 --- */
 const PS = {
-  pageW: s => (s.landscape ? 420 : 297),
-  pageH: s => (s.landscape ? 297 : 420),
+  /** 용지 세로 방향 크기(mm). 편집 화면은 A3, 'A4 낱장' 출력은 paper:'A4' */
+  paperSize: s => (s.paper === 'A4' ? [210, 297] : [297, 420]),
+  pageW: s => PS.paperSize(s)[s.landscape ? 1 : 0],
+  pageH: s => PS.paperSize(s)[s.landscape ? 0 : 1],
   left: s => s.marginMm,
   top: s => s.marginMm,
   right: s => PS.pageW(s) - s.marginMm,
@@ -549,3 +551,66 @@ const TextRenderer = {
   },
 };
 
+
+/* --- 'A4 낱장' 출력: 글상자·이미지를 한 장에 하나씩 --- */
+const SheetLayout = {
+  /** A3 배치의 읽는 순서(페이지 → 단 → 위에서 아래)로 출력 단위를 만든다 */
+  units(project, merge) {
+    const s = project.settings;
+    const colOf = it => clamp(Math.round((it.x - PS.left(s)) / (PS.colW(s) + s.columnGapMm)), 0, PS.cols(s) - 1);
+    const sorted = [...project.items].sort((a, b) => a.page - b.page || colOf(a) - colOf(b) || a.y - b.y || a.x - b.x);
+    const out = [];
+    const seen = new Set();
+    for (const it of sorted) {
+      if (it.kind === 'text') { out.push({ kind: 'text', items: [it], name: (it.text || '').split('\n')[0] || '글상자' }); continue; }
+      if (!merge) { out.push({ kind: 'image', items: [it], name: it.pieceCount > 1 ? `${it.title} [${it.pieceNo}/${it.pieceCount}]` : it.title }); continue; }
+      if (seen.has(it.groupID)) continue;
+      seen.add(it.groupID);
+      const group = project.items.filter(g => g.kind === 'image' && g.groupID === it.groupID).sort((a, b) => a.crop.y - b.crop.y);
+      out.push({ kind: 'image', items: group, name: it.title });
+    }
+    return out;
+  },
+
+  /** 글상자를 k배로 키운 복사본(글자·여백·테두리·둥글기 함께) */
+  scaleText(t, k) {
+    const c = deepCopy(t);
+    TextStyle.apply(c, TextStyle.pick(t));
+    c.w = t.w * k; c.h = t.h * k; c.fontSize = t.fontSize * k;
+    c.padMm *= k; c.borderWidthMm *= k; c.radiusMm *= k;
+    return c;
+  },
+
+  /** opts: { merge, marginMm, vAlign:'top'|'middle', textScale:'fit'|'keep' } → A4 문서(가상) */
+  a4(project, opts) {
+    const m = opts.marginMm;
+    const s = { ...project.settings, paper: 'A4', landscape: false, marginMm: m, columns: 1 };
+    const W = 210 - m * 2, H = 297 - m * 2;
+    const items = [];
+    const units = this.units(project, opts.merge);
+    units.forEach((u, page) => {
+      if (u.kind === 'text') {
+        const t = u.items[0];
+        const k = opts.textScale === 'keep' ? Math.min(1, W / t.w, H / t.h) : Math.min(W / t.w, H / t.h);
+        const c = this.scaleText(t, k);
+        c.page = page; c.x = m + (W - c.w) / 2; c.y = m + (opts.vAlign === 'middle' ? (H - c.h) / 2 : 0); c.isPinned = true;
+        items.push(c);
+        return;
+      }
+      const ratios = u.items.map(it => it.h / Math.max(0.01, it.w));
+      const sum = ratios.reduce((a, b) => a + b, 0);
+      let w = W;
+      if (w * sum > H) w = H / sum;
+      const total = w * sum;
+      let y = m + (opts.vAlign === 'middle' ? (H - total) / 2 : 0);
+      const x = m + (W - w) / 2;
+      u.items.forEach((it, i) => {
+        const c = deepCopy(it);
+        c.page = page; c.x = x; c.y = y; c.w = w; c.h = w * ratios[i]; c.isPinned = true;
+        items.push(c);
+        y += c.h;
+      });
+    });
+    return { ...project, id: project.id + '-a4', settings: s, items, minPages: Math.max(1, units.length), _units: units };
+  },
+};

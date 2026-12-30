@@ -161,8 +161,8 @@ const UI = {
       if (files.length) App.importFiles(files);
     });
     $('#btnText').onclick = () => App.addText();
-    $('#btnPdf').onclick = () => App.export('pdf');
-    $('#btnHwpx').onclick = () => App.export('hwpx');
+    $('#btnPdf').onclick = () => Dialogs.exportDialog('pdf');
+    $('#btnHwpx').onclick = () => Dialogs.exportDialog('hwpx');
 
     // 용지·단
     const op = $('#orientPills');
