@@ -168,6 +168,19 @@ const App = {
     let insertAt = null;
     libs.forEach((lib, n) => {
       const pc = newImageItem(lib, this.ps);
+      if (this.isFree) {
+        pc.isPinned = true;
+        let spot = null;
+        if (n === 0 && drop) {
+          const t = this.evaluateDrop(drop.page, drop.mm, null, pc.w, pc.h, { x: pc.w / 2, y: 0 }, force, false);
+          if (t.kind === 'free') spot = { page: t.page, x: t.x, y: t.y, w: pc.w, h: pc.h };
+        }
+        this.project.items.push(pc);
+        Object.assign(pc, spot || this.findFreeSpot(pc.w, pc.h, pc.id));
+        if (pc.page >= pageCount(this.project)) this.project.minPages = pc.page + 1;
+        note = spot ? '놓은 자리에 두었습니다.' : '빈 자리에 두었습니다.';
+        return;
+      }
       if (n === 0 && drop) {
         const t = this.evaluateDrop(drop.page, drop.mm, null, pc.w, pc.h, { x: pc.w / 2, y: 0 }, force, true);
         if (t.kind === 'reorder') {
@@ -195,13 +208,67 @@ const App = {
     this.setStatus(`이미지 ${libs.length}개를 추가했습니다. ${note}`);
   },
 
+  get isFree() { return this.ps.layoutMode === 'free'; },
+
+  /** 빈 자리 찾기(읽는 순서: 페이지 → 단 → 위에서 아래). 없으면 새 페이지 맨 위. 반환 {page,x,y,w,h} */
+  findFreeSpot(w, h, exclude) {
+    const s = this.ps, p = this.project;
+    const top = PS.top(s), bottom = PS.bottom(s), gap = s.itemGapMm;
+    if (h > bottom - top) { w *= (bottom - top) / h; h = bottom - top; }
+    const n = pageCount(p);
+    for (let page = 0; page < n; page++) {
+      for (let c = 0; c < PS.cols(s); c++) {
+        const x = Math.min(PS.colX(s, c), PS.right(s) - w);
+        const ys = [top];
+        for (const it of p.items) if (it.page === page && it.id !== exclude && it.x < x + w && it.x + it.w > x) ys.push(it.y + it.h + gap);
+        ys.sort((a, b) => a - b);
+        for (const y of ys) {
+          if (y + h > bottom + 0.01) continue;
+          if (!LayoutEngine.overlaps(p, page, { x, y, w, h }, exclude, false)) return { page, x, y, w, h };
+        }
+      }
+    }
+    return { page: n, x: PS.left(s), y: top, w, h };
+  },
+
+  /** 배치 방식 전환. auto로 돌아갈 때 how: 'keep'(놓인 자리에 고정) | 'reflow'(모두 다시 자동 배치) */
+  setLayoutMode(mode, how = 'keep') {
+    if (mode === this.ps.layoutMode || (mode === 'auto' && !this.ps.layoutMode)) return;
+    this.edit(p => {
+      p.settings.layoutMode = mode;
+      if (mode === 'free') {
+        for (const it of p.items) { it.isPinned = true; it.autoParentID = null; }
+      } else if (how === 'reflow') {
+        for (const it of p.items) if (it.kind === 'image') it.isPinned = false;
+      }
+    });
+    this.setStatus(mode === 'free'
+      ? '자유 배치: 이미지를 끌어 원하는 곳에 두세요. 빈 공간이 생겨도 다시 배열하지 않습니다.'
+      : how === 'reflow' ? '자동 배치로 돌아가 모두 다시 배열했습니다.' : '자동 배치로 돌아갔습니다. 놓아 둔 이미지는 그 자리에 고정됩니다.');
+  },
+
+  /** 고정 켜기/끄기(자동 배치 모드에서 의미 있음) */
+  setPinned(id, on) {
+    this.edit(p => {
+      const it = p.items.find(i => i.id === id);
+      if (!it) return;
+      LayoutEngine.freezeAutoSplit(p.items, id);
+      it.isPinned = on;
+    });
+    this.setStatus(on ? '이 자리에 고정했습니다. 자동 배치가 다시 계산돼도 움직이지 않고, 다른 이미지가 피해서 흘러갑니다.' : '고정을 풀었습니다. 자동 배치 순서대로 다시 흘러갑니다.');
+  },
+
   addText() {
     const s = this.ps;
     const t = newTextItem(this.settings, s);
     t.h = TextRenderer.fitHeightMm(t);
-    let guard = 0;
-    while (LayoutEngine.overlaps(this.project, 0, t, null, true) && guard++ < 200) t.y += 5;
-    this.edit(p => p.items.push(t));
+    if (this.isFree) {
+      Object.assign(t, this.findFreeSpot(t.w, t.h));
+    } else {
+      let guard = 0;
+      while (LayoutEngine.overlaps(this.project, 0, t, null, true) && guard++ < 200) t.y += 5;
+    }
+    this.edit(p => { p.items.push(t); if (t.page >= pageCount(p)) p.minPages = t.page + 1; });
     this.selection = t.id;
     UI.render();
     this.setStatus('글상자를 추가했습니다.');
@@ -219,6 +286,7 @@ const App = {
   /* --- 드롭 판정 --- */
   evaluateDrop(page, mm, selfID, w, h, grab, force, allowReorder) {
     const s = this.ps;
+    if (s.layoutMode === 'free') allowReorder = false;
     if (allowReorder && !force) {
       const target = this.project.items.find(it => it.kind === 'image' && !it.isPinned && it.page === page && it.id !== selfID &&
         mm.x >= it.x && mm.x <= it.x + it.w && mm.y >= it.y && mm.y <= it.y + it.h);
@@ -274,9 +342,9 @@ const App = {
         if (!it) return;
         Object.assign(it, { page: t.page, x: t.x, y: t.y, isPinned: true });
       });
-      this.setStatus(`${t.page + 1}페이지에 위치를 고정했습니다.`);
+      this.setStatus(this.isFree ? `${t.page + 1}페이지로 옮겼습니다.` : `${t.page + 1}페이지의 이 자리에 📌 고정했습니다. (속성 패널에서 고정을 풀 수 있습니다)`);
     } else if (t.kind === 'blocked') {
-      this.setStatus("그 위치에는 빈 공간이 없습니다. (Shift를 누른 채 놓거나 '겹쳐도 놓기'를 켜면 강제로 고정)");
+      this.setStatus("그 위치에는 빈 공간이 없습니다. (Shift를 누른 채 놓거나 '겹쳐도 놓기'를 켜면 겹쳐서 놓을 수 있습니다)");
     }
   },
 
@@ -301,7 +369,7 @@ const App = {
       if (from < 0 || from >= images.length) return;
       LayoutEngine.freezeAutoSplit(images, images[from].id);
       const [m] = images.splice(from, 1);
-      m.isPinned = false;
+      if (p.settings.layoutMode !== 'free') m.isPinned = false;
       images.splice(clamp(to, 0, images.length), 0, m);
       p.items = images.concat(texts);
     });
@@ -363,6 +431,16 @@ const App = {
         np.h = np.w * r.h / Math.max(1, r.w);
         p.items.splice(k++, 0, np);
       }
+      if (p.settings.layoutMode === 'free') {
+        let y = it.y;
+        for (const np of p.items.filter(i => i.groupID === it.groupID && !i.isPinned)) {
+          np.isPinned = true;
+          np.page = it.page; np.x = it.x; np.y = y;
+          if (y + np.h > PS.bottom(p.settings) + 0.01 || LayoutEngine.overlaps(p, np.page, np, np.id, false)) Object.assign(np, this.findFreeSpot(np.w, np.h, np.id));
+          if (np.page >= pageCount(p)) p.minPages = np.page + 1;
+          y = np.y + np.h + p.settings.itemGapMm;
+        }
+      }
     });
     this.selection = null;
     UI.render();
@@ -379,6 +457,12 @@ const App = {
       const np = deepCopy(it);
       Object.assign(np, { id: uid(), crop: { x: 0, y: 0, w: lib.w, h: lib.h }, scaleY: 1, isPinned: false, autoParentID: null });
       p.items.splice(Math.min(first < 0 ? p.items.length : first, p.items.length), 0, np);
+      if (p.settings.layoutMode === 'free') {
+        np.isPinned = true;
+        np.h = np.w * lib.h / lib.w;
+        if (LayoutEngine.overlaps(p, np.page, np, np.id, false) || np.y + np.h > PS.bottom(p.settings)) Object.assign(np, this.findFreeSpot(np.w, np.h, np.id));
+        if (np.page >= pageCount(p)) p.minPages = np.page + 1;
+      }
     });
     this.selection = null;
     UI.render();

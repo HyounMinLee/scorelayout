@@ -10,6 +10,7 @@ function defaultProjectSettings() {
   return {
     landscape: false, marginMm: 10, columns: 2, columnGapMm: 6, itemGapMm: 3,
     autoSplit: true, minSplitHeightMm: 30, maxExportDpi: 400, hwpxTextAsImage: false,
+    layoutMode: 'auto',
   };
 }
 
@@ -99,7 +100,7 @@ function itemDisplayName(it) {
     let s = `p${it.page + 1} · ${it.title}`;
     if (it.pieceCount > 1) s += ` [${it.pieceNo}/${it.pieceCount}]`;
     if (it.autoParentID) s += ' (자동분할)';
-    if (it.isPinned) s += ' 📌';
+    if (it.isPinned && !(typeof App !== 'undefined' && App.isFree)) s += ' 📌';
     return s;
   }
   return `p${it.page + 1} · 글상자: ${(it.text || '').split('\n')[0]}`;
@@ -217,6 +218,8 @@ const LayoutEngine = {
   run(project, grayOf) {
     const s = project.settings;
     const eps = this.eps;
+    // 자유 배치: 자동으로 다시 흘려 배치하지 않음(모든 항목이 놓인 자리 그대로)
+    if (s.layoutMode === 'free') { this.renumberPieces(project.items); return; }
     this.mergeAutoSplits(project.items);
     const items = project.items;
     const obstacles = items.filter(o => o.isPinned);

@@ -100,6 +100,24 @@ const UI = {
     $('#main').classList.toggle('no-right', !right);
     this.updatePanelButtons();
   },
+  async chooseLayoutMode(mode) {
+    const cur = App.ps.layoutMode === 'free' ? 'free' : 'auto';
+    if (mode === cur) return;
+    if (mode === 'free') { App.setLayoutMode('free'); return; }
+    let how = null;
+    Dialogs.open({
+      title: '자동 배치로 돌아가기',
+      content: el('div', { class: 'form' },
+        el('p', null, '지금 놓여 있는 이미지를 어떻게 할까요?'),
+        el('div', { class: 'hint', html: '<b>지금 자리에 고정</b>: 놓아 둔 위치를 그대로 두고(📌 고정), 새로 넣는 이미지만 빈 곳에 자동으로 채웁니다.<br><b>모두 다시 배열</b>: 순서대로 빈틈없이 다시 배치합니다.' })),
+      buttons: [
+        { label: '지금 자리에 고정', action: () => { how = 'keep'; } },
+        { label: '모두 다시 배열', kind: 'accent', action: () => { how = 'reflow'; } },
+      ],
+      onClose: () => { if (how) App.setLayoutMode('auto', how); },
+    });
+  },
+
   togglePanel(side) {
     this.updateDrawerTop();
     const m = $('#main');
@@ -172,6 +190,10 @@ const UI = {
     for (const [v, t] of [[false, '세로'], [true, '가로']]) {
       op.append(el('button', { class: 'pill', 'data-v': String(v), onclick: () => App.setProjectSettings({ landscape: v }) }, t));
     }
+    const mp = $('#modePills');
+    for (const [v, t, tip] of [['auto', '자동', '순서대로 빈틈없이 흘려 배치(넘치면 자동 분할)'], ['free', '자유', '끌어 놓은 자리 그대로. 빈 공간이 생겨도 다시 배열하지 않음']]) {
+      mp.append(el('button', { class: 'pill', 'data-v': v, title: tip, onclick: () => this.chooseLayoutMode(v) }, t));
+    }
     const cp = $('#colPills');
     for (let c = 1; c <= 4; c++) cp.append(el('button', { class: 'pill', 'data-v': String(c), onclick: () => App.setProjectSettings({ columns: c }) }, String(c)));
 
@@ -226,7 +248,7 @@ const UI = {
       const rs = [...App.resultSel].sort((a, b) => a - b).map(i => App.results[i]).filter(Boolean);
       if (rs.length) App.addResults(rs);
     };
-    $('#searchHint').innerHTML = '결과를 <b>두 번 클릭</b>하거나 <b>＋</b>로 자동 배치, 페이지로 <b>끌어다 놓으면</b> 그 자리에 고정됩니다. ' +
+    $('#searchHint').innerHTML = '결과를 <b>두 번 클릭</b>하거나 <b>＋</b>로 추가하고, 페이지로 <b>끌어다 놓으면</b> 그 자리에 놓입니다(자동 배치에서는 📌 고정). ' +
       '다른 곳에서 복사한 이미지는 <b>Ctrl+V</b>(iPad: 길게 눌러 붙여넣기)로 바로 추가됩니다.';
 
     // 확대/축소
@@ -364,6 +386,10 @@ const UI = {
     if (document.activeElement !== dn) dn.value = App.project.name;
     for (const b of $$('#orientPills .pill')) b.classList.toggle('on', (b.dataset.v === 'true') === !!s.landscape);
     for (const b of $$('#colPills .pill')) b.classList.toggle('on', +b.dataset.v === PS.cols(s));
+    const free = s.layoutMode === 'free';
+    for (const b of $$('#modePills .pill')) b.classList.toggle('on', b.dataset.v === (free ? 'free' : 'auto'));
+    $('#btnUnpinAll').hidden = free;
+    $('#chkAutoSplit').closest('label').hidden = free;
     $('#btnUndo').disabled = !App.undoStack.length;
     $('#btnRedo').disabled = !App.redoStack.length;
   },
@@ -433,10 +459,10 @@ const UI = {
       }
       const tags = [];
       if (it.pieceCount > 1) tags.push(`${it.pieceNo}/${it.pieceCount}`);
-      if (it.isPinned) tags.push('고정');
+      if (it.isPinned && App.ps.layoutMode !== 'free') tags.push('📌 고정');
       if (it.autoParentID) tags.push('자동분할');
       if (it.enhance) tags.push('보정');
-      if (tags.length) e.append(el('div', { class: 'tag' + (it.isPinned ? '' : ' hover') }, tags.join(' · ')));
+      if (tags.length) e.append(el('div', { class: 'tag' + (it.isPinned && App.ps.layoutMode !== 'free' ? '' : ' hover') }, tags.join(' · ')));
     } else {
       const cv = makeCanvas(it.w * k * dpr, it.h * k * dpr);
       TextRenderer.draw(cv.getContext('2d'), it, k * dpr);
@@ -592,7 +618,7 @@ const UI = {
       entries.push(['aspect', '원래 비율로', () => App.resetAspect(id)]);
       entries.push(['restore', '원본 이미지로 복원', () => App.restoreOriginal(id)]);
     }
-    if (it.isPinned && it.kind === 'image') entries.push(['pin', '고정 해제(자동 배치)', () => App.unpin(id)]);
+    if (it.kind === 'image' && !App.isFree) entries.push(it.isPinned ? ['pin', '고정 풀기', () => App.setPinned(id, false)] : ['pin', '이 자리에 고정', () => App.setPinned(id, true)]);
     entries.push('-');
     entries.push(['trash', '삭제', () => App.remove(id), 'danger']);
     this.showCtx(x, y, entries);
@@ -678,14 +704,14 @@ const UI = {
     if (!it) {
       box.append(el('div', {
         class: 'info-box', html:
-          '<b>사용 방법</b><br>' +
-          '· 왼쪽에서 검색 → <b>두 번 클릭</b> 또는 <b>＋</b>: 자동 배치<br>' +
-          '· 결과·파일을 페이지로 <b>끌어다 놓기</b>: 그 자리에 고정<br>' +
-          '· 다른 이미지 위에 놓기: 순서 변경<br>' +
+          (App.isFree
+            ? '<b>자유 배치</b><br>· 검색 결과 <b>＋</b>: 빈 자리에 놓기<br>· 이미지를 <b>끌어서</b> 원하는 곳에 두기 — 빈 공간이 생겨도 다시 배열하지 않음<br>'
+            : '<b>자동 배치</b><br>· 검색 결과 <b>＋</b>: 순서대로 빈틈없이 배치(넘치면 자동 분할)<br>· 다른 이미지 위에 놓기: 순서 변경<br>' +
+              '· 빈 곳에 놓기 또는 속성의 <b>이 자리에 고정</b>: 📌 고정 — 그 자리에 머물고 다른 이미지가 피해 감<br>') +
           '· 이미지 <b>두 번 클릭/탭</b>: 자르기·분할<br>' +
           '· 오른쪽 아래 파란 원: 크기 조절 (Ctrl/⌘: 비율 무시)<br>' +
-          '· Shift를 누른 채 놓기: 겹쳐도 고정<br>' +
-          '· 오른쪽 클릭: 메뉴 · Ctrl+Z: 실행 취소',
+          '· Shift를 누른 채 놓기: 겹쳐도 놓기<br>' +
+          '· 도구 줄 <b>배치: 자동/자유</b>로 방식 전환 · Ctrl+Z: 실행 취소',
       }));
       return;
     }
@@ -705,7 +731,7 @@ const UI = {
       const lib = Library.images.get(it.imageID);
       box.append(el('div', { class: 'info-box', html:
         `<b>${escapeHtml(it.title)}</b><br>원본 ${lib ? `${lib.w}×${lib.h}px` : '없음'} · 자르기 ${it.crop.w}×${it.crop.h}px<br>` +
-        `${it.pieceCount > 1 ? `조각 ${it.pieceNo}/${it.pieceCount} · ` : ''}${it.isPinned ? '위치 고정' : '자동 배치'}${it.autoParentID ? ' · 자동 분할' : ''}${it.enhance ? ' · 보정 적용' : ''}` }));
+        `${it.pieceCount > 1 ? `조각 ${it.pieceNo}/${it.pieceCount} · ` : ''}${App.isFree ? '자유 배치' : it.isPinned ? '📌 위치 고정' : '자동 배치'}${it.autoParentID ? ' · 자동 분할' : ''}${it.enhance ? ' · 보정 적용' : ''}` }));
       box.append(numProp('너비', it.w, 0.5, v => {
         const h = it.keepAspect === false ? it.h : v * it.h / it.w;
         App.resize(it.id, v, h, App.allowOverlap);
@@ -716,16 +742,19 @@ const UI = {
       }));
       box.append(sw('비율 유지 (끄면 가로·세로 따로 조절)', it.keepAspect !== false, v => App.updateItem(it.id, t => { t.keepAspect = v; }, false)));
       box.append(sw('겹쳐도 놓기 (Shift와 같음)', App.allowOverlap, v => { App.allowOverlap = v; }));
+      if (!App.isFree) {
+        box.append(sw('이 자리에 고정', it.isPinned, v => App.setPinned(it.id, v)));
+        box.append(el('div', { class: 'hint' }, '고정하면 자동 배치가 다시 계산돼도 이 위치에 머물고, 다른 이미지가 피해서 흘러갑니다. 이미지를 빈 곳으로 끌어 놓아도 자동으로 고정됩니다.'));
+      }
       const imgs = App.project.items.filter(i => i.kind === 'image');
       const idx = imgs.findIndex(i => i.id === it.id);
       box.append(el('div', { class: 'btn-grid' },
         btn('crop', '자르기·분할', () => Dialogs.crop(it.id)),
         btn('spark', '품질 개선', () => Dialogs.enhance(it.id)),
-        btn('up', '순서 앞으로', () => { if (idx > 0) App.moveImage(idx, idx - 1); }),
-        btn('down', '순서 뒤로', () => { if (idx < imgs.length - 1) App.moveImage(idx, idx + 1); }),
+        App.isFree ? null : btn('up', '순서 앞으로', () => { if (idx > 0) App.moveImage(idx, idx - 1); }),
+        App.isFree ? null : btn('down', '순서 뒤로', () => { if (idx < imgs.length - 1) App.moveImage(idx, idx + 1); }),
         btn('aspect', '원래 비율', () => App.resetAspect(it.id)),
         btn('restore', '원본 복원', () => App.restoreOriginal(it.id)),
-        it.isPinned ? btn('pin', '고정 해제', () => App.unpin(it.id)) : null,
         btn('trash', '삭제', () => App.remove(it.id), 'outline danger'),
       ));
       return;

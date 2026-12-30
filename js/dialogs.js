@@ -772,7 +772,7 @@ const Dialogs = {
         { label: '취소' },
         {
           label: '저장', kind: 'accent', action: () => {
-            s.defaultProject = Object.assign(defaultProjectSettings(), lay);
+            s.defaultProject = Object.assign(defaultProjectSettings(), lay, { layoutMode: 'auto' });
             App.settings = s;
             App.saveSettings();
             if (applyToDoc) App.setProjectSettings(deepCopy(lay));
