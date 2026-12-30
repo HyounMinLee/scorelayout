@@ -496,7 +496,7 @@ const App = {
       const name = `${fileSafe(this.project.name)}${o.format === 'A4' ? '_A4' : ''}.${kind === 'pdf' ? 'pdf' : 'hwpx'}`;
       UI.progress(false);
       UI.offerFile(blob, name);
-      this.setStatus(`${name} 준비 완료 (${pageCount(doc)}쪽, ${(blob.size / 1048576).toFixed(1)} MB)`);
+      this.setStatus(`${name} 준비 완료 (${pageCount(doc)}쪽, ${fmtSize(blob.size)})`);
     } catch (e) {
       console.error(e);
       UI.progress(false);

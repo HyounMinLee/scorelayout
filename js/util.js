@@ -244,3 +244,10 @@ function normalizeHex(hex) {
   const { r, g, b } = hexToRgb(hex);
   return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
+
+/** 파일 크기 표시: 1MB 미만은 KB */
+function fmtSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1048576).toFixed(1)} MB`;
+}

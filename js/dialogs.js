@@ -4,14 +4,14 @@
 const Dialogs = {
   stack: [],
 
-  open({ title, content, buttons = [{ label: '닫기' }], size = '', danger = false, onClose, closeOnBackdrop = false }) {
+  open({ title, content, buttons = [{ label: '닫기' }], size = '', danger = false, onClose, closeOnBackdrop = false, footClass = '' }) {
     const back = el('div', { class: 'modal-back' });
     const m = el('div', { class: `modal ${size}`, role: 'dialog', 'aria-modal': 'true' });
     const closeBtn = el('button', { class: 'ib', type: 'button', title: '닫기', html: icon('close') });
     const head = el('div', { class: 'modal-head' }, el('span', { class: 'dot' + (danger ? ' danger' : '') }), el('div', { class: 'mt' }, title), el('div', { class: 'spacer' }), closeBtn);
     const body = el('div', { class: 'modal-body' });
     if (typeof content === 'string') body.append(el('p', null, content)); else if (content) body.append(content);
-    const foot = el('div', { class: 'modal-foot' });
+    const foot = el('div', { class: 'modal-foot' + (footClass ? ' ' + footClass : '') });
     let closed = false;
     const close = () => {
       if (closed) return;
@@ -412,7 +412,7 @@ const Dialogs = {
       return { f, inp, i, node: el('div', { class: 'list-row' },
         el('img', { src: url, alt: '', style: { width: '56px', height: '72px', objectFit: 'contain', background: '#fff', borderRadius: '4px', flex: 'none' } }),
         el('div', { class: 'grow', style: { display: 'flex', flexDirection: 'column', gap: '4px', whiteSpace: 'normal' } },
-          inp, el('span', { class: 'muted', style: { fontSize: '11px' } }, `${base || '사진'} · ${(f.size / 1048576).toFixed(1)} MB`))) };
+          inp, el('span', { class: 'muted', style: { fontSize: '11px' } }, `${base || '사진'} · ${fmtSize(f.size)}`))) };
     });
     rows.forEach((r, i) => r.inp.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); (rows[i + 1]?.inp || r.inp).focus(); }
@@ -488,7 +488,7 @@ const Dialogs = {
         sw('merge', '나뉜 조각을 한 곡으로 이어 붙이기'),
         el('div', { class: 'row' }, el('span', { class: 'k' }, '여백'), el('span', { class: 'mini' }, margin, el('span', { class: 'muted' }, 'mm'))),
         el('div', { class: 'row' }, el('span', { class: 'k' }, '세로 위치'), seg('vAlign', [['top', '위에 붙여서'], ['middle', '가운데']])),
-        el('div', { class: 'row' }, el('span', { class: 'k' }, '글상자 크기'), seg('textScale', [['fit', '용지에 맞게 키우기'], ['keep', '원래 크기']])),
+        el('div', { class: 'row' }, el('span', { class: 'k' }, '글상자 크기'), seg('textScale', [['fit', '용지에 맞게'], ['keep', '원래 크기']])),
       );
       // 쪽 미리보기
       const prev = el('div', { class: 'sheet-prev' });

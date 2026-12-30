@@ -126,6 +126,9 @@ const UI = {
     setBtn($('#btnText'), 'text', '글상자');
     setBtn($('#btnHwpx'), 'download', 'HWPX');
     setBtn($('#btnPdf'), 'download', 'PDF');
+    const narrowLabel = () => { const sp = $('#btnPdf span'); if (sp) sp.textContent = innerWidth <= 760 ? '저장' : 'PDF'; };
+    narrowLabel();
+    window.addEventListener('resize', narrowLabel);
     setBtn($('#btnSearch'), 'search', '');
     setBtn($('#btnGoogle'), 'ext', '구글 이미지에서 찾기');
     setBtn($('#btnAddSel'), 'plus', '선택 추가');
@@ -817,22 +820,22 @@ const UI = {
       box.append(el('div', { class: 'hint' }, '제목 띠·구분선 모양은 HWPX에서 그림으로 들어갑니다(한글에서 글자 수정 불가). PDF는 그대로 나옵니다.'));
     }
     box.append(el('div', { class: 'btn-grid' },
-      btn('pin', '이 모양을 기본으로', () => {
+      Object.assign(btn('pin', '기본 모양으로', () => {
         App.settings.defaultTextStyle = TextStyle.pick(it);
         App.saveSettings();
         App.setStatus('새 글상자에 이 모양을 씁니다.');
-      }),
-      btn('spark', '모든 글상자에 적용', () => {
+      }), { title: '새로 만드는 글상자에 이 모양을 씀' }),
+      Object.assign(btn('spark', '전체에 적용', () => {
         const style = TextStyle.pick(it);
         App.edit(p => { for (const t of p.items) if (t.kind === 'text') { TextStyle.apply(t, style); t.h = Math.max(t.h, TextRenderer.fitHeightMm(t)); } });
         App.setStatus('모든 글상자에 같은 모양을 적용했습니다.');
-      }),
+      }), { title: '이 문서의 모든 글상자에 같은 모양 적용' }),
     ));
     box.append(el('div', { class: 'section-title sub' }, '크기'));
     box.append(numProp('너비', it.w, 0.5, v => App.resize(it.id, v, it.h, true)));
     box.append(numProp('높이', it.h, 0.5, v => App.resize(it.id, it.w, v, true)));
     box.append(el('div', { class: 'btn-grid' },
-      btn('aspect', '내용에 높이 맞춤', () => App.updateItem(it.id, t => { t.h = TextRenderer.fitHeightMm(t); })),
+      Object.assign(btn('aspect', '높이 맞춤', () => App.updateItem(it.id, t => { t.h = TextRenderer.fitHeightMm(t); })), { title: '내용에 맞게 높이 조절' }),
       btn('trash', '삭제', () => App.remove(it.id), 'outline danger'),
     ));
   },
@@ -929,20 +932,21 @@ const UI = {
   offerFile(blob, name) {
     const file = new File([blob], name, { type: blob.type });
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
-    const body = el('div', null,
-      el('p', null, `${name}\n크기: ${(blob.size / 1048576).toFixed(2)} MB`),
-      el('p', { class: 'muted' }, canShare
-        ? 'iPad에서는 [공유] → "파일에 저장" 또는 한글/메일 앱을 고르면 편합니다.'
+    const isPdf = /\.pdf$/i.test(name);
+    const body = el('div', { class: 'form' },
+      el('div', { class: 'file-card' },
+        el('span', { class: 'file-ic' + (isPdf ? ' pdf' : ''), html: icon('doc') }),
+        el('div', { class: 'file-meta' }, el('b', null, name), el('span', null, `${isPdf ? 'PDF' : 'HWPX'} · ${fmtSize(blob.size)}`))),
+      el('div', { class: 'hint' }, canShare
+        ? 'iPad에서는 [공유] → "파일에 저장"이나 한글·메일 앱을 고르면 편합니다.'
         : '다운로드 폴더에 저장됩니다.'));
-    const buttons = [{ label: '닫기' }];
-    if (/\.pdf$/i.test(name)) {
-      buttons.push({ label: '새 탭에서 열기', icon: 'ext', action: () => { const u = URL.createObjectURL(blob); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 120000); } });
+    const buttons = [{ label: '다운로드', icon: 'download', kind: 'accent', keepOpen: true, action: () => downloadBlob(blob, name) }];
+    if (canShare) buttons.push({ label: '공유', icon: 'share', keepOpen: true, action: () => navigator.share({ files: [file], title: name }).catch(() => {}) });
+    if (isPdf) {
+      buttons.push({ label: '새 탭에서 열기', icon: 'ext', keepOpen: true, action: () => { const u = URL.createObjectURL(blob); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 120000); } });
     }
-    if (canShare) {
-      buttons.push({ label: '공유', icon: 'share', action: () => navigator.share({ files: [file], title: name }).catch(() => {}) });
-    }
-    buttons.push({ label: '다운로드', icon: 'download', kind: 'accent', action: () => downloadBlob(blob, name) });
-    Dialogs.open({ title: '파일 준비 완료', content: body, buttons });
+    buttons.push({ label: '닫기' });
+    Dialogs.open({ title: '파일 준비 완료', content: body, buttons, footClass: 'grid' });
   },
 };
 
